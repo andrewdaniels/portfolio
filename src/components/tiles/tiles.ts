@@ -17,8 +17,10 @@ const fit = (el: HTMLElement) => {
   const zoom = +(el.dataset.zoom || 1), fx = +(el.dataset.fx || 0.5), fy = +(el.dataset.fy || 0.5);
   // zoom only helps small boxes: stop cropping once the UI is drawn at ~72% of its size
   const cover = Math.max(cw / w, ch / h);
-  const s = Math.max(cover, Math.min(cover * zoom, 0.72));
-  const tx = Math.min(0, Math.max(cw - w * s, cw / 2 - fx * w * s));
+  // data-fit="contain": the whole stage fits inside the box, centered, with a little room around it
+  const contain = el.dataset.fit === 'contain';
+  const s = contain ? Math.min(cw / w, ch / h) * +(el.dataset.pad || 0.94) : Math.max(cover, Math.min(cover * zoom, 0.72));
+  const tx = contain ? (cw - w * s) / 2 : Math.min(0, Math.max(cw - w * s, cw / 2 - fx * w * s));
   let ty = Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
   // optionally pin an element (e.g. a phone screen) a fixed number of pixels below the top
   const anchor = el.dataset.anchor ? st.querySelector<HTMLElement>(el.dataset.anchor) : null;
