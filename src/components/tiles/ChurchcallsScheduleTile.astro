@@ -23,6 +23,7 @@ const pct = (h: number) => (h / 9) * 100;
 ---
 <div class="atile cc-sched" data-kind="cc-sched" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.5" data-fy="0.35" role="img" aria-label="ChurchCalls availability schedule: staff hours and the times Hope, the AI agent, answers calls, set by dragging across the week.">
   <div class="atile-stage" style={`--w:${W};--h:${H}`}>
+    <div class="board">
     <header class="top">
       <div><b>Availability</b><span>Set when your staff picks up and when Hope does.</span></div>
       <div class="legend"><span><i class="k-agent"></i>Hope answers</span><span><i class="k-staff"></i>Staff answers</span></div>
@@ -50,6 +51,7 @@ const pct = (h: number) => (h / 9) * 100;
         ))}
       </div>
     </div>
+    </div>
     <div class="toast"><span class="ok">✓</span>Saved. Hope covers 23 hours this week.</div>
     <svg class="atile-cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 10-7 1.5L9.5 21z" fill="#fff" stroke="#0d1013" stroke-width="1.5" stroke-linejoin="round" /></svg>
   </div>
@@ -61,6 +63,9 @@ const pct = (h: number) => (h / 9) * 100;
     background: var(--bg); color: var(--text); font-family: Figtree, var(--font-sans);
   }
   :global(html[data-theme='light']) .cc-sched { --bg: #f1f4f8; --surface: #fff; --line: #e0e3e7; --text: #161b1e; --text-2: #57636c; --agent-bg: #dff1e3; --agent-tx: #1f5a2c; --staff-bg: #fff; }
+  /* tilted toward the viewer's left, in perspective */
+  .board { position: absolute; inset: 0; transform: perspective(1700px) translate(34px, 6px) rotateX(9deg) rotateY(16deg) rotateZ(-2.5deg) scale(.9); transform-origin: 40% 50%; transform-style: preserve-3d; }
+  .cal { box-shadow: -30px 40px 80px -30px rgba(0, 0, 0, .55); }
   .top { position: absolute; left: 28px; right: 28px; top: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
   .top b { display: block; font-size: 26px; letter-spacing: -.02em; }
   .top span { color: var(--text-2); font-size: 14px; }

@@ -6,6 +6,6 @@ import CoffeeFlowTile from './CoffeeFlowTile.astro';
 interface Props { port: string; card?: boolean }
 const { port, card = false } = Astro.props;
 // small cards crop in so the UI stays legible
-const zoom = !card ? 1 : port === 'coffeenotes' ? 1.7 : port === 'ywambase' ? 1.45 : 1.2;
+const zoom = !card ? 1 : port === 'coffeenotes' ? 1.7 : port === 'ywambase' ? 1.45 : 1.1;
 ---
 {port === 'ywambase' ? <YwamPlanningTile zoom={zoom} /> : port === 'churchcalls' ? <ChurchcallsScheduleTile zoom={zoom} /> : port === 'coffeenotes' ? <CoffeeFlowTile zoom={zoom} /> : null}

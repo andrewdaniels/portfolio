@@ -24,7 +24,6 @@ const PortPart = port === 'ywambase' ? YwambasePort : port === 'churchcalls' ? C
 const gallery = port === 'ywambase' ? [] : [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.thumbs, ...d.shots].filter(Boolean))];
 ---
 <Shell title={d.title} description={d.summary.slice(0, 160)} image={d.cover || undefined}>
-  {(port === 'ywambase' || port === 'churchcalls') && <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />}
   <article>
     <header class="wrap ph">
       <a class="back link-arrow" href="/work"><Icon name="left" size={14} /> All work</a>

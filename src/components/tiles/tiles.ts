@@ -19,7 +19,14 @@ const fit = (el: HTMLElement) => {
   const cover = Math.max(cw / w, ch / h);
   const s = Math.max(cover, Math.min(cover * zoom, 0.72));
   const tx = Math.min(0, Math.max(cw - w * s, cw / 2 - fx * w * s));
-  const ty = Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
+  let ty = Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
+  // optionally pin an element (e.g. a phone screen) a fixed number of pixels below the top
+  const anchor = el.dataset.anchor ? st.querySelector<HTMLElement>(el.dataset.anchor) : null;
+  if (anchor) {
+    let top = 0;
+    for (let n: HTMLElement | null = anchor; n && n !== st; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+    ty = +(el.dataset.anchorTop || 0) - top * s;
+  }
   st.style.setProperty('--s', String(s));
   st.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
 };
