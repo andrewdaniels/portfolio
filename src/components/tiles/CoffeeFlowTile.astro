@@ -25,7 +25,7 @@ const ICON = {
   watch: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>',
 };
 ---
-<div class="atile cn-flow" data-kind="cn-flow" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.72" data-fy="0.3" data-fit="contain" data-anchor=".screens" data-anchor-top="20" role="img" aria-label="Coffee Notes flow, from the app's own screens: Brew ratio set to 20 g at 1:16, the brew timer and pour map, a new brew note rated 6 of 7, and the share card.">
+<div class="atile cn-flow" data-kind="cn-flow" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.72" data-fy="0.3" data-fit="width" data-anchor=".screens" data-anchor-top="20" role="img" aria-label="Coffee Notes flow, from the app's own screens: Brew ratio set to 20 g at 1:16, the brew timer and pour map, a new brew note rated 6 of 7, and the share card.">
   <div class="atile-stage" style={`--w:${W};--h:${H}`}>
     <div class="dots" aria-hidden="true"></div>
     <div class="side">
@@ -118,7 +118,7 @@ const ICON = {
   .cn-flow { --bg: #14191c; --sb: #1d2429; --pb: #232c31; --alt: #2e3940; --tx: #fff; --ink: 255, 255, 255; --sec: #72828e; color: var(--tx); background: var(--bg); font-family: Figtree, var(--font-sans); }
   :global(html[data-theme='light']) .cn-flow { --bg: #eef1f3; --sb: #fff; --pb: #f1f4f8; --alt: #c8d7e4; --tx: #0b191e; --ink: 11, 25, 30; --sec: #516269; }
   .dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(var(--ink), .14) 1.4px, transparent 1.6px); background-size: 22px 22px; mask-image: radial-gradient(ellipse 60% 70% at 68% 50%, #000, transparent 75%); }
-  .side { position: absolute; left: 110px; top: 0; bottom: 0; width: 360px; display: grid; align-content: center; gap: 40px; }
+  .side { position: absolute; left: 56px; top: 0; bottom: 0; width: 360px; display: grid; align-content: center; gap: 40px; }
   .brand, .lg { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
   .brand { font-size: 20px; }
   .brand span, .lg span { color: var(--sec); font-weight: 500; }
@@ -129,7 +129,7 @@ const ICON = {
   li .bar { position: absolute; left: 48px; right: 0; bottom: 0; height: 2px; background: rgba(var(--ink), .1); border-radius: 2px; overflow: hidden; }
   li .bar i { display: block; height: 100%; width: 0; background: var(--tx); }
 
-  .phone { position: absolute; right: 110px; top: 20px; width: 320px; height: 669px; border-radius: 50px; background: #0b0e10; padding: 10px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .08); }
+  .phone { position: absolute; right: 56px; top: 20px; width: 320px; height: 669px; border-radius: 50px; background: #0b0e10; padding: 10px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .08); }
   .island { position: absolute; top: 19px; left: 50%; translate: -50% 0; width: 96px; height: 27px; border-radius: 20px; background: #000; z-index: 3; }
   .screens { position: relative; width: 300px; height: 649px; border-radius: 40px; overflow: hidden; background: var(--sb); }
   /* screens are laid out at the app's 390 × 844 points and scaled to the phone */
