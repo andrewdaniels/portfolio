@@ -13,6 +13,7 @@ shots: ["/media/arc-video/arc_screen_myday_home-2x.webp"]
 order: 14
 featured: false
 link: ""
+appStore: "https://apps.apple.com/us/app/arc-video/id1549741829"
 draft: false
 ---
 

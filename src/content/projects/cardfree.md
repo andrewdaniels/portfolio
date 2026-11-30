@@ -12,7 +12,7 @@ thumbs: ["/media/cardfree/loyaltygroup-2x.webp", "/media/cardfree/orderingapp_3-
 shots: ["/media/cardfree/4.4_portal_design_menutype-2x.webp", "/media/cardfree/3.70_portal_design_importedstructured-2x.webp", "/media/cardfree/2.0_portal_design_orderreceipt-2x.webp"]
 order: 12
 featured: false
-link: ""
+link: "https://cardfree.com"
 draft: false
 ---
 
