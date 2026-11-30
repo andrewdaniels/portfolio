@@ -4,6 +4,8 @@ import Shell from '../../layouts/Shell.astro';
 import Mockup from '../../components/Mockup.astro';
 import Footer from '../../components/Footer.astro';
 import Icon from '../../components/Icon.astro';
+import Stats from '../../components/Stats.astro';
+import YwambasePort from '../../components/ports/YwambasePort.astro';
 import { getProjects } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -13,9 +15,12 @@ export async function getStaticPaths() {
 const { project, next } = Astro.props;
 const d = project.data;
 const { Content } = await render(project);
-const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.thumbs, ...d.shots].filter(Boolean))];
+const port = d.port;
+const PortPart = port === 'ywambase' ? YwambasePort : null;
+const gallery = PortPart ? [] : [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.thumbs, ...d.shots].filter(Boolean))];
 ---
 <Shell title={d.title} description={d.summary.slice(0, 160)} image={d.cover || undefined}>
+  {port === 'ywambase' && <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />}
   <article>
     <header class="wrap ph">
       <a class="back link-arrow" href="/work"><Icon name="left" size={14} /> All work</a>
@@ -34,11 +39,15 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
       </div>
     </header>
 
-    <div class="hero-media iso-host">
-      {d.gallery === 'phones' && d.mockup === 'iso'
-        ? <div class="phone-row">{[d.thumbs[0], d.cover, d.thumbs[1]].filter(Boolean).map((src) => <img src={src} alt="" />)}</div>
-        : <Mockup project={project} layers={4} phone="min(52cqh, 40cqw, 360px)" />}
-    </div>
+    {PortPart ? <PortPart part="hero" /> : (
+      <div class="hero-media iso-host">
+        {d.gallery === 'phones' && d.mockup === 'iso'
+          ? <div class="phone-row">{[d.thumbs[0], d.cover, d.thumbs[1]].filter(Boolean).map((src) => <img src={src} alt="" />)}</div>
+          : <Mockup project={project} layers={4} phone="min(52cqh, 40cqw, 360px)" />}
+      </div>
+    )}
+
+    {d.stats.length > 0 && <Stats items={d.stats} />}
 
     <section class="wrap body">
       <div class="col-l"><p class="eyebrow">Overview</p></div>
@@ -46,6 +55,8 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
         <p class="big">{d.summary}</p>
       </div>
     </section>
+
+    {PortPart && <div class="port-story"><PortPart part="story" /></div>}
 
     {d.outcome && (
       <section class="wrap body">
@@ -110,6 +121,7 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
   .phone-row img:nth-child(1), .phone-row img:nth-child(3) { height: min(76%, 540px); opacity: .9; }
   .hero-media:hover .phone-row img:nth-child(1) { transform: translateX(-10px) rotate(-2deg); }
   .hero-media:hover .phone-row img:nth-child(3) { transform: translateX(10px) rotate(2deg); }
+  .port-story { padding-top: clamp(40px, 6vw, 80px); }
   .video-wrap { padding-top: clamp(40px, 6vw, 80px); }
   .video-wrap video { width: 100%; border-radius: var(--radius-lg); background: var(--surface); display: block; }
   .widgets { padding-top: clamp(40px, 6vw, 80px); }
