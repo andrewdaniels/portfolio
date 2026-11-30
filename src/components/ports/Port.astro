@@ -1,0 +1,15 @@
+---
+/**
+ * Renders a slice of one of Andrew's product sites inside a shadow root, so its
+ * styles stay its own. `html` is the markup, `css` the stylesheet in /public/ports.
+ */
+interface Props { name: string; html: string; css: string; class?: string; label?: string }
+const { name, html, css, class: cls, label } = Astro.props;
+---
+<div class:list={['port', cls]} data-port={name} role={label ? 'region' : undefined} aria-label={label}>
+  <template shadowrootmode="open"><link rel="stylesheet" href={css} /><Fragment set:html={html} /></template>
+</div>
+<script is:inline>document.currentScript.previousElementSibling.dataset.theme = document.documentElement.dataset.theme;</script>
+<style>
+  .port { position: relative; margin: 0 8px; border-radius: var(--radius-inset); overflow: hidden; isolation: isolate; }
+</style>

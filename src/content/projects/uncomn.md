@@ -18,6 +18,7 @@ featured: true
 status: "now"
 tagline: "Discipleship reimagined."
 link: "https://uncomn.co"
+appStore: "https://apps.apple.com/us/app/uncomn-discipleship-groups/id6797707217"
 mockup: "uncomn"
 draft: false
 ---

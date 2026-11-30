@@ -52,6 +52,7 @@ const nav = [
         document.documentElement.dataset.theme = t;
       })();
     </script>
+    <slot name="head" />
   </head>
   <body data-open-sheet={openSheet}>
     <div class="shell">
@@ -165,8 +166,14 @@ const nav = [
       if (auto) requestAnimationFrame(() => openSheet(auto));
 
       // ---------- reveal on scroll
+      // things that arrive together come in one after another
       const io = new IntersectionObserver(
-        (entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }),
+        (entries) => entries.filter((en) => en.isIntersecting).forEach((en, i) => {
+          const el = en.target as HTMLElement;
+          el.style.setProperty('--rv-d', `${Math.min(i, 6) * 70}ms`);
+          el.classList.add('in');
+          io.unobserve(el);
+        }),
         { threshold: 0.12 }
       );
       document.querySelectorAll('.reveal').forEach((el) => io.observe(el));

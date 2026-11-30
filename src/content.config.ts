@@ -30,11 +30,18 @@ const projects = defineCollection({
     status: z.enum(['now', 'past']).default('past'),
     tagline: z.string().default(''),
     link: z.string().default(''),
+    /** store links for shipped mobile apps; each shows a download button on the case study */
+    appStore: z.string().default(''),
+    googlePlay: z.string().default(''),
     mockup: z.enum(['iso', 'uncomn', 'knowhim']).default('iso'),
     gallery: z.enum(['mixed', 'phones', 'squares', 'mockups']).default('mixed'),
     widgets: z.array(z.string()).default([]),
     video: z.string().default(''),
     videoPoster: z.string().default(''),
+    /** a live, animated slice of the product's own site shown in the case study (see src/ports) */
+    port: z.enum(['', 'ywambase', 'churchcalls', 'coffeenotes']).default(''),
+    /** numbers that count up under the hero, e.g. { value: 13, label: "modules" } */
+    stats: z.array(z.object({ value: z.number(), label: z.string(), prefix: z.string().default(''), suffix: z.string().default('') })).default([]),
     draft: z.boolean().default(false),
   }),
 });

@@ -4,6 +4,11 @@ import Shell from '../../layouts/Shell.astro';
 import Mockup from '../../components/Mockup.astro';
 import Footer from '../../components/Footer.astro';
 import Icon from '../../components/Icon.astro';
+import Stats from '../../components/Stats.astro';
+import YwambasePort from '../../components/ports/YwambasePort.astro';
+import ChurchcallsPort from '../../components/ports/ChurchcallsPort.astro';
+import CoffeenotesPort from '../../components/ports/CoffeenotesPort.astro';
+import ProjectTile from '../../components/tiles/ProjectTile.astro';
 import { getProjects } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -13,9 +18,13 @@ export async function getStaticPaths() {
 const { project, next } = Astro.props;
 const d = project.data;
 const { Content } = await render(project);
-const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.thumbs, ...d.shots].filter(Boolean))];
+const port = d.port;
+const PortPart = port === 'ywambase' ? YwambasePort : port === 'churchcalls' ? ChurchcallsPort : port === 'coffeenotes' ? CoffeenotesPort : null;
+// the YWAM Base module tour already shows every screen, so it skips the static gallery
+const gallery = port === 'ywambase' ? [] : [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.thumbs, ...d.shots].filter(Boolean))];
 ---
 <Shell title={d.title} description={d.summary.slice(0, 160)} image={d.cover || undefined}>
+  {(port === 'ywambase' || port === 'churchcalls') && <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />}
   <article>
     <header class="wrap ph">
       <a class="back link-arrow" href="/work"><Icon name="left" size={14} /> All work</a>
@@ -24,7 +33,21 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
           <p class="eyebrow">{d.client} · {d.years}</p>
           <h1 class="display h-xl">{d.title}</h1>
           <p class="ph-ov">{d.overview}</p>
-          {d.link && <a class="btn" href={d.link} target="_blank" rel="noopener" style="margin-top:20px">Visit {d.link.replace(/^https?:\/\//, '')} <Icon name="arrow" size={16} /></a>}
+          <div class="ph-ctas">
+            {d.link && <a class="btn" href={d.link} target="_blank" rel="noopener">Visit {d.link.replace(/^https?:\/\//, '')} <Icon name="arrow" size={16} /></a>}
+            {d.appStore && (
+              <a class="store" href={d.appStore} target="_blank" rel="noopener" aria-label={`Download ${d.title} on the App Store`}>
+                <svg viewBox="0 0 384 512" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
+                <span><small>Download on the</small>App Store</span>
+              </a>
+            )}
+            {d.googlePlay && (
+              <a class="store" href={d.googlePlay} target="_blank" rel="noopener" aria-label={`Get ${d.title} on Google Play`}>
+                <svg viewBox="0 0 512 512" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M325.3 234.3 104.6 13l280.8 161.2-60.1 60.1zM47 0C34 6.8 25.3 19.2 25.3 35.3v441.3c0 16.1 8.7 28.5 21.7 35.3l256.6-256L47 0zm425.2 225.6-58.9-34.1-65.7 64.5 65.7 64.5 60.1-34.1c18-14.3 18-46.5-1.2-60.8zM104.6 499l280.8-161.2-60.1-60.1L104.6 499z"/></svg>
+                <span><small>Get it on</small>Google Play</span>
+              </a>
+            )}
+          </div>
         </div>
         <dl class="facts">
           <div><dt>Client</dt><dd>{d.client}</dd></div>
@@ -34,11 +57,15 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
       </div>
     </header>
 
-    <div class="hero-media iso-host">
-      {d.gallery === 'phones' && d.mockup === 'iso'
-        ? <div class="phone-row">{[d.thumbs[0], d.cover, d.thumbs[1]].filter(Boolean).map((src) => <img src={src} alt="" />)}</div>
-        : <Mockup project={project} layers={4} phone="min(52cqh, 40cqw, 360px)" />}
-    </div>
+    {PortPart ? <PortPart part="hero" /> : (
+      <div class="hero-media iso-host">
+        {d.gallery === 'phones' && d.mockup === 'iso'
+          ? <div class="phone-row">{[d.thumbs[0], d.cover, d.thumbs[1]].filter(Boolean).map((src) => <img src={src} alt="" />)}</div>
+          : <Mockup project={project} layers={4} phone="min(52cqh, 40cqw, 360px)" />}
+      </div>
+    )}
+
+    {d.stats.length > 0 && <Stats items={d.stats} />}
 
     <section class="wrap body">
       <div class="col-l"><p class="eyebrow">Overview</p></div>
@@ -46,6 +73,8 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
         <p class="big">{d.summary}</p>
       </div>
     </section>
+
+    {PortPart && <div class="port-story"><PortPart part="story" /></div>}
 
     {d.outcome && (
       <section class="wrap body">
@@ -70,8 +99,9 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
       </section>
     )}
 
-    {gallery.length > 0 && (
+    {(gallery.length > 0 || port) && (
       <section class:list={['wrap gallery', `g-${d.gallery}`]}>
+        {port && <div class="g-item g-anim reveal"><ProjectTile port={port} /></div>}
         {gallery.map((src, i) => (
           <button class:list={['g-item reveal', { wide: d.gallery === 'mixed' && i % 3 === 0 }]} data-lightbox={src} aria-label="Enlarge image">
             <img src={src} alt={`${d.title} screen ${i + 1}`} loading="lazy" decoding="async" />
@@ -94,6 +124,11 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
   .ph-grid { display: grid; grid-template-columns: 1fr 280px; gap: 48px; align-items: end; }
   .ph h1 { margin-top: 12px; }
   .ph-ov { font-size: clamp(18px, 1.6vw, 22px); color: var(--soft); margin-top: 16px; max-width: 46ch; }
+  .ph-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+  .store { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px 0 14px; border-radius: 12px; background: #000; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); transition: transform .3s var(--ease), box-shadow .3s; }
+  .store:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), var(--shadow); }
+  .store span { display: grid; line-height: 1.05; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+  .store small { font-size: 10.5px; font-weight: 500; letter-spacing: .01em; }
   .facts { display: grid; gap: 14px; }
   .facts div { border-top: 1px solid var(--line); padding-top: 10px; }
   dt { font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
@@ -110,6 +145,7 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
   .phone-row img:nth-child(1), .phone-row img:nth-child(3) { height: min(76%, 540px); opacity: .9; }
   .hero-media:hover .phone-row img:nth-child(1) { transform: translateX(-10px) rotate(-2deg); }
   .hero-media:hover .phone-row img:nth-child(3) { transform: translateX(10px) rotate(2deg); }
+  .port-story { padding-top: clamp(40px, 6vw, 80px); }
   .video-wrap { padding-top: clamp(40px, 6vw, 80px); }
   .video-wrap video { width: 100%; border-radius: var(--radius-lg); background: var(--surface); display: block; }
   .widgets { padding-top: clamp(40px, 6vw, 80px); }
@@ -128,6 +164,8 @@ const gallery = [...new Set([...(d.gallery === 'phones' ? [d.cover] : []), ...d.
   .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: clamp(40px, 6vw, 80px); }
   .g-item { border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); cursor: zoom-in; }
   .g-item.wide { grid-column: span 2; }
+  /* the animated tile leads the gallery, full width */
+  .g-anim { grid-column: 1 / -1; position: relative; aspect-ratio: 3 / 2; max-height: 82vh; cursor: default; }
   .g-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 1s var(--ease); }
   .g-item:hover img { transform: scale(1.02); }
   .next { display: grid; gap: 8px; padding-top: clamp(56px, 8vw, 120px); padding-bottom: clamp(56px, 8vw, 120px); }

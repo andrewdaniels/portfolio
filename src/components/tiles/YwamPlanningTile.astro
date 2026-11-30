@@ -1,0 +1,164 @@
+---
+/**
+ * YWAM Base planning timeline, rebuilt in HTML from the real Planning screen: bars draw in,
+ * dependencies connect, a risk gets flagged and the hover card explains what's waiting on what.
+ */
+interface Props { zoom?: number }
+const { zoom = 1 } = Astro.props;
+const W = 1000, H = 680;
+const X0 = 300, X1 = 984, DAYS = 182;
+const x = (d: number) => X0 + (d / DAYS) * (X1 - X0);
+const ROW0 = 168, RH = 46;
+const C = { school: '#317bec', outreach: '#2fa88c', trip: '#d28a12', event: '#b07bbe', task: '#8a93a0' };
+const rows = [
+  { t: 'Fall DTS 2026', dates: 'Sep 14 – Mar 5', a: 0, b: 155, c: C.school, lvl: 0, arrow: true },
+  { t: 'Lecture phase', dates: 'Sep 14 – Dec 11', a: 0, b: 71, c: C.school, lvl: 1, arrow: true },
+  { t: 'Visa applications', dates: 'Oct 19 – Nov 20', a: 18, b: 50, c: C.task, lvl: 1, warn: true },
+  { t: 'Flights booked', dates: 'Nov 23 – Dec 4', a: 53, b: 64, c: C.trip, lvl: 1 },
+  { t: 'Staff retreat', dates: 'Nov 9 – 11', a: 39, b: 42, c: C.event, lvl: 0 },
+  { t: 'Christmas outreach · Hilo', dates: 'Dec 18 – 23', a: 78, b: 84, c: C.outreach, lvl: 0 },
+  { t: 'Team training week', dates: 'Jan 4 – 8', a: 95, b: 100, c: C.event, lvl: 1 },
+  { t: 'Outreach · Thailand', dates: 'Jan 11 – Mar 1', a: 102, b: 151, c: C.outreach, lvl: 1, warn: true, key: true },
+  { t: 'Outreach debrief', dates: 'Mar 3', a: 153, b: 156, c: C.task, lvl: 1 },
+];
+const y = (i: number) => ROW0 + i * RH;
+// dependencies: from row → to row
+const deps: [number, number][] = [[2, 3], [1, 6], [3, 7], [6, 7], [7, 8]];
+const path = ([f, t]: [number, number]) => {
+  const fx = x(rows[f].b) + 4, fy = y(f) + RH / 2, tx = x(rows[t].a) - 2, ty = y(t) + RH / 2;
+  const mx = Math.max(fx + 12, tx - 14);
+  return `M${fx} ${fy} H${mx} V${ty} H${tx}`;
+};
+const months = [['October 2026', 0], ['November', 31], ['December', 61], ['January 2027', 92], ['February', 123], ['March', 151]] as const;
+const TODAY = 20;
+const key = rows.findIndex((r) => r.key);
+---
+<div class="atile yb-plan" data-kind="ywam-plan" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.58" data-fy="0.5" role="img" aria-label="YWAM Base Planning: a timeline of schools, outreaches, trips and tasks with dependencies, with Outreach · Thailand flagged as at risk because visa applications are late.">
+  <div class="atile-stage" style={`--w:${W};--h:${H}`}>
+    <header class="top">
+      <div class="ttl"><b>Planning</b><span class="star">★</span><span class="sub">All base plans</span></div>
+      <div class="ctl"><span class="seg"><i>Week</i><i class="on">Month</i><i>Year</i></span><span class="rng">Oct 2026 – Mar 2027</span><span class="new">New item</span></div>
+    </header>
+    <div class="chips">
+      <span><i style={`background:${C.school}`}></i>Schools</span><span><i style={`background:${C.outreach}`}></i>Outreaches</span><span><i style={`background:${C.trip}`}></i>Trips</span><span><i style={`background:${C.event}`}></i>Events</span><span><i style={`background:${C.task}`}></i>Tasks</span>
+      <span class="dep">Show dependencies <em></em></span>
+    </div>
+    <div class="grid">
+      <div class="colhead"><span>Item</span><span>Dates</span></div>
+      {months.map(([m, d]) => <span class="mo" style={`left:${x(d)}px`}>{m}</span>)}
+      {months.map(([, d]) => <span class="vl" style={`left:${x(d)}px`}></span>)}
+      {rows.map((r, i) => (
+        <div class:list={['row', { key: r.key }]} style={`top:${y(i)}px;--d:${i * 70}ms`}>
+          <span class="nm" style={`padding-left:${r.lvl * 18}px`}><i style={`background:${r.c}`}></i>{r.t}</span>
+          <span class="dt">{r.dates}</span>
+        </div>
+      ))}
+      <svg class="deps" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <defs><marker id="yb-arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="currentColor" /></marker></defs>
+        {deps.map((d, i) => <path d={path(d)} style={`--d:${900 + i * 120}ms`} marker-end="url(#yb-arw)" />)}
+      </svg>
+      {rows.map((r, i) => (
+        <div class:list={['bar', { warn: r.warn, key: r.key }]} style={`left:${x(r.a)}px;top:${y(i) + 8}px;--wd:${Math.max(14, x(r.b) - x(r.a))}px;--c:${r.c};--d:${200 + i * 80}ms`}>
+          <span class="ticks"><i></i><i></i><i></i></span>
+          <span class="lb">{r.arrow ? '← ' : ''}{r.t}</span>
+          {r.warn && <span class="wr">!</span>}
+        </div>
+      ))}
+      <div class="today" style={`left:${x(TODAY)}px`}><span>Today</span></div>
+      <div class="card" style={`left:${x(rows[key].a) - 20}px;top:${y(key) - 150}px`}>
+        <div class="c1"><span>Outreach · Fall DTS 2026</span><span class="risk">At risk</span></div>
+        <b>Outreach · Thailand</b>
+        <small>Jan 11 – Mar 1 · 7 weeks</small>
+        <div class="prog"><i></i></div>
+        <div class="kv"><span>Waits on</span><b>Visa applications</b></div>
+        <div class="kv"><span>Holds up</span><b>Outreach debrief</b></div>
+      </div>
+    </div>
+    <svg class="atile-cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 10-7 1.5L9.5 21z" fill="#fff" stroke="#0d1013" stroke-width="1.5" stroke-linejoin="round" /></svg>
+  </div>
+</div>
+
+<style>
+  .yb-plan {
+    --bg: #111518; --surface: #191f23; --surface-2: #1d2429; --line: #2a343b; --text: #fff; --text-2: #98a2ad; --primary: #317bec; --warn: #f59e0a;
+    background: var(--bg); color: var(--text); font-family: Figtree, var(--font-sans);
+  }
+  :global(html[data-theme='light']) .yb-plan { --bg: #f1f4f8; --surface: #fff; --surface-2: #f7f9fc; --line: #d5dae7; --text: #161b1e; --text-2: #5d6174; --primary: #005eee; }
+  .atile-stage { font-size: 14px; }
+  .top { position: absolute; left: 24px; right: 24px; top: 22px; display: flex; justify-content: space-between; align-items: center; }
+  .ttl { display: flex; align-items: baseline; gap: 10px; }
+  .ttl b { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  .star { color: var(--primary); }
+  .sub, .rng { color: var(--text-2); }
+  .ctl { display: flex; align-items: center; gap: 12px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg i { font-style: normal; padding: 6px 12px; color: var(--text-2); }
+  .seg i.on { color: var(--text); font-weight: 600; background: var(--surface-2); }
+  .rng { color: var(--text); font-weight: 600; }
+  .new { background: var(--primary); color: #fff; font-weight: 600; padding: 8px 14px; border-radius: 10px; transition: scale .2s; }
+  .chips { position: absolute; left: 24px; right: 24px; top: 76px; display: flex; gap: 8px; align-items: center; }
+  .chips > span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 13px; }
+  .chips i { width: 3px; height: 14px; border-radius: 2px; }
+  .chips .dep { margin-left: auto; border: 0; color: var(--text-2); }
+  .dep em { width: 34px; height: 20px; border-radius: 99px; background: var(--primary); position: relative; }
+  .dep em::after { content: ''; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .grid { position: absolute; inset: 120px 0 0; }
+  .grid > * { position: absolute; }
+  .colhead { left: 24px; width: 260px; top: 10px; display: flex; justify-content: space-between; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  .mo { top: 8px; padding-left: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .vl { top: 34px; bottom: 0; width: 1px; background: var(--line); }
+  .row { left: 0; right: 0; height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 24px; width: 290px; border-top: 1px solid var(--line); margin-top: -120px; }
+  .row::after { content: ''; position: absolute; left: 290px; width: 700px; top: -1px; border-top: 1px solid var(--line); opacity: .6; }
+  .nm { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; font-size: 13.5px; }
+  .nm i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .dt { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .deps { left: 0; top: -120px; overflow: visible; color: var(--text-2); }
+  .deps path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-dasharray: 400; stroke-dashoffset: 400; transition: stroke-dashoffset .9s ease var(--d); opacity: .8; }
+  .bar { height: 30px; margin-top: -120px; width: 0; border-radius: 7px; background: color-mix(in srgb, var(--c) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line)); display: flex; align-items: center; gap: 6px; padding-left: 6px; white-space: nowrap; overflow: visible; transition: width .9s cubic-bezier(.2, .8, .2, 1) var(--d), border-color .4s, box-shadow .4s; }
+  .ticks { display: flex; gap: 3px; flex: none; }
+  .ticks i { width: 2px; height: 16px; border-radius: 2px; background: var(--c); }
+  .lb { font-size: 13px; font-weight: 500; opacity: 0; transition: opacity .4s calc(var(--d) + .4s); }
+  .wr { position: relative; flex: none; margin-left: 2px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #111; background: var(--warn); scale: 0; transition: scale .35s cubic-bezier(.34, 1.6, .5, 1); }
+  .today { top: 30px; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); }
+  .today span { position: absolute; top: -2px; left: 50%; translate: -50% 0; background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+  .card { margin-top: -120px; width: 290px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .55); display: grid; gap: 4px; opacity: 0; translate: 0 10px; transition: opacity .4s, translate .5s cubic-bezier(.2, .8, .2, 1); z-index: 5; }
+  .card .c1 { display: flex; justify-content: space-between; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); font-weight: 700; }
+  .risk { color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); padding: 1px 7px; border-radius: 6px; text-transform: none; letter-spacing: 0; }
+  .card > b { font-size: 16px; }
+  .card small { color: var(--text-2); }
+  .prog { height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 6px 0; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--warn); border-radius: inherit; transition: width 1.2s cubic-bezier(.2, .8, .2, 1) .3s; }
+  .kv { display: flex; justify-content: space-between; font-size: 12.5px; }
+  .kv span { color: var(--text-2); }
+
+  /* story steps */
+  .yb-plan[data-step] .bar { width: var(--wd); }
+  .yb-plan[data-step] .lb { opacity: 1; }
+  .yb-plan[data-step] .deps path { stroke-dashoffset: 0; }
+  .yb-plan[data-step='2'] .bar.warn .wr, .yb-plan[data-step='3'] .bar.warn .wr { scale: 1; }
+  .yb-plan[data-step='2'] .bar.warn, .yb-plan[data-step='3'] .bar.warn { border-color: var(--warn); }
+  .yb-plan[data-step='3'] .bar.key { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 30%, transparent); }
+  .yb-plan[data-step='3'] .card { opacity: 1; translate: 0 0; }
+  .yb-plan[data-step='3'] .prog i { width: 36%; }
+  .yb-plan.reset .bar, .yb-plan.reset .lb, .yb-plan.reset .deps path, .yb-plan.reset .card, .yb-plan.reset .prog i, .yb-plan.reset .wr { transition: none; }
+</style>
+
+<script>
+  import { tiles, wait, pointAt } from './tiles';
+  tiles('ywam-plan', async (el, alive) => {
+    const cur = el.querySelector('.atile-cursor')!;
+    el.classList.add('reset'); delete el.dataset.step; cur.classList.remove('on');
+    await wait(60); el.classList.remove('reset');
+    await wait(300);
+    el.dataset.step = '1';                         // bars draw in, dependencies connect
+    await wait(2600); if (!alive()) return;
+    el.dataset.step = '2';                         // late visas flag the outreach
+    await wait(1300); if (!alive()) return;
+    pointAt(el, el.querySelector('.bar.key')!, 0.3, 0.6); cur.classList.add('on');
+    await wait(1000);
+    el.dataset.step = '3';                         // hover card explains why
+    await wait(4200);
+    cur.classList.remove('on');
+    await wait(900);
+  }, (el) => { el.dataset.step = '3'; });
+</script>

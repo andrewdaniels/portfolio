@@ -1,0 +1,9 @@
+---
+import Port from './Port.astro';
+import hero from '../../ports/ywambase/hero.html?raw';
+import story from '../../ports/ywambase/story.html?raw';
+interface Props { part: 'hero' | 'story' }
+const { part } = Astro.props;
+---
+<Port name="ywambase" css="/ports/ywambase.css" html={part === 'hero' ? hero : story} class={`yb-${part}`} label={part === 'hero' ? 'YWAM Base product preview' : undefined} />
+<script>import '../../ports/ywambase/port.ts';</script>
