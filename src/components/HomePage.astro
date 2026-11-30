@@ -15,10 +15,11 @@ const { openSheet, title } = Astro.props;
 const projects = await getProjects();
 const now = projects.filter((p) => p.data.status === 'now');
 const past = projects.filter((p) => p.data.status !== 'now');
-const moreIds = ['churchcalls-ai'];
-const rest = past.filter((p) => !moreIds.includes(p.id));
-const selected = rest.slice(0, 4);
-const more = [...moreIds.map((id) => past.find((p) => p.id === id)).filter(Boolean), ...rest.slice(4)].slice(0, 3) as typeof projects;
+// Past work: the first two by order, then YWAM Base and Coffee Notes (their animated tiles)
+const pick = (ids: string[]) => ids.map((id) => past.find((p) => p.id === id)).filter(Boolean) as typeof projects;
+const featuredPast = pick(['ywambase', 'coffeenotes']);
+const selected = [...past.filter((p) => !featuredPast.includes(p) && p.id !== 'churchcalls-ai').slice(0, 2), ...featuredPast];
+const more = [...pick(['churchcalls-ai']), ...past.filter((p) => !selected.includes(p) && p.id !== 'churchcalls-ai')].slice(0, 3);
 const count = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][now.length] ?? String(now.length);
 ---
 <Shell openSheet={openSheet} title={title}>
