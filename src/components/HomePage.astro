@@ -88,7 +88,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   <section class="section">
     <div class="section-head reveal">
       <div><p class="eyebrow">04 · Kind words</p><h2 class="h-lg">My clients would agree.</h2></div>
-      <div class="t-nav"><button class="icon-btn" data-t="-1" aria-label="Previous"><Icon name="left" size={18} /></button><button class="icon-btn" data-t="1" aria-label="Next"><Icon name="right" size={18} /></button></div>
+      <div class="t-nav"><a class="btn ghost" href="/testimonials">All testimonials <Icon name="arrow" size={16} /></a><button class="icon-btn" data-t="-1" aria-label="Previous"><Icon name="left" size={18} /></button><button class="icon-btn" data-t="1" aria-label="Next"><Icon name="right" size={18} /></button></div>
     </div>
     <div class="t-track">
       {testimonials.map((t) => (
@@ -151,7 +151,9 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
 
   .work-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 
-  .t-nav { display: flex; gap: 6px; }
+  .t-nav { display: flex; gap: 6px; align-items: center; }
+  .t-nav .btn { margin-right: 6px; }
+  @media (max-width: 760px) { .t-nav .icon-btn { display: none; } }
   .t-track { display: grid; grid-auto-flow: column; grid-auto-columns: min(440px, 86%); gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
   .t-track::-webkit-scrollbar { display: none; }
   .tcard { scroll-snap-align: start; border-radius: var(--radius-lg); background: var(--surface); padding: 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
