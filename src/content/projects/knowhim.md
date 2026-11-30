@@ -17,6 +17,7 @@ featured: true
 status: "now"
 tagline: "Grow, pray and know Him. Together."
 link: "https://knowhim.app"
+appStore: "https://apps.apple.com/us/app/knowhim-ministries/id6742201641"
 mockup: "knowhim"
 draft: false
 ---

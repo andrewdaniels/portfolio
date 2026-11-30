@@ -15,6 +15,7 @@ order: 8
 featured: false
 status: "past"
 link: "https://optimalcoffee.app"
+appStore: "https://apps.apple.com/app/id1583625309"
 port: "coffeenotes"
 video: "/media/coffeenotes-v2/brew-review.mp4"
 videoPoster: "/media/coffeenotes-v2/brew-review-poster.jpg"

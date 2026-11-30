@@ -30,6 +30,9 @@ const projects = defineCollection({
     status: z.enum(['now', 'past']).default('past'),
     tagline: z.string().default(''),
     link: z.string().default(''),
+    /** store links for shipped mobile apps; each shows a download button on the case study */
+    appStore: z.string().default(''),
+    googlePlay: z.string().default(''),
     mockup: z.enum(['iso', 'uncomn', 'knowhim']).default('iso'),
     gallery: z.enum(['mixed', 'phones', 'squares', 'mockups']).default('mixed'),
     widgets: z.array(z.string()).default([]),
