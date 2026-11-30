@@ -113,12 +113,13 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   .tile {
     margin: 0; border-radius: var(--radius-md); /* 12px max, per the design system */
     background: var(--surface); overflow: hidden;
+    border: 1px solid var(--line);
     display: flex; flex-direction: column;
   }
   .case { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 
   .media {
-    display: block; margin: 8px; border-radius: var(--radius-sm); overflow: hidden;
+    display: block; margin: 7px; border-radius: var(--radius-sm); overflow: hidden;
     background: var(--surface-2); min-height: 260px;
   }
   .media img { width: 100%; height: 100%; object-fit: cover; transition: transform .8s var(--ease); }
@@ -152,7 +153,7 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   figcaption div { display: grid; line-height: 1.35; }
   figcaption span { font-size: 13px; }
 
-  .cta { background: var(--text); color: var(--bg); padding: 28px; justify-content: space-between; }
+  .cta { background: var(--text); color: var(--bg); border-color: var(--text); padding: 28px; justify-content: space-between; }
   .cta .eyebrow { color: color-mix(in oklab, var(--bg) 55%, transparent); }
   .cta-head { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; max-width: 12ch; }
   .cta-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
