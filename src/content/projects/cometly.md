@@ -12,7 +12,8 @@ thumbs: ["/media/cometly/cometly_5-2x.webp", "/media/cometly/cometly_7-2x.webp",
 shots: ["/media/cometly/opto_ai_compliance_2-2x.webp", "/media/cometly/opto_ai_compliance_3-2x.webp", "/media/cometly/opto_ai_compliance_4-2x.webp"]
 order: 10
 featured: false
-link: ""
+link: "https://trustmrr.com/startup/cometly"
+linkLabel: "Verified revenue on TrustMRR"
 draft: false
 ---
 

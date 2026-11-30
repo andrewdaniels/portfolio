@@ -30,6 +30,8 @@ const projects = defineCollection({
     status: z.enum(['now', 'past']).default('past'),
     tagline: z.string().default(''),
     link: z.string().default(''),
+    /** button text for `link`; defaults to "Visit <domain>" */
+    linkLabel: z.string().default(''),
     /** store links for shipped mobile apps; each shows a download button on the case study */
     appStore: z.string().default(''),
     googlePlay: z.string().default(''),
