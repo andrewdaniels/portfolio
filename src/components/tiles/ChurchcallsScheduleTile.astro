@@ -1,0 +1,131 @@
+---
+/**
+ * ChurchCalls availability schedule: staff blocks and Hope's coverage fill in, a block of
+ * Hope time gets dragged out on Wednesday, then Saturday is handed to Hope with one click.
+ */
+interface Props { zoom?: number }
+const { zoom = 1 } = Astro.props;
+const W = 1000, H = 680;
+const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const times = ['8 AM', '9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM'];
+// [start hour offset from 8, length in hours, kind, label]
+type B = [number, number, 'agent' | 'staff', string, string?];
+const cols: (B[] | 'all' | 'sat')[] = [
+  'all',
+  [[0, 1, 'agent', 'Hope'], [1, 3, 'staff', 'Linda · Office', '9:00a – 12:00p'], [4, 1, 'agent', 'Hope'], [5, 3, 'staff', 'Linda · Office', '1:00p – 4:00p'], [8, 1, 'agent', 'Hope']],
+  [[0, 1, 'agent', 'Hope'], [1, 6, 'staff', 'Linda · Office', '9:00a – 3:00p'], [7, 2, 'agent', 'Hope', '3:00p – 5:00p']],
+  [[0, 1, 'agent', 'Hope'], [1, 3, 'staff', 'Pastor Mark', '9:00a – 12:00p']],
+  [[0, 2, 'agent', 'Hope', '8:00a – 10:00a'], [2, 4, 'staff', 'Linda · Office', '10:00a – 2:00p'], [6, 3, 'agent', 'Hope', '2:00p – 5:00p']],
+  [[0, 1, 'agent', 'Hope'], [1, 3, 'staff', 'Linda · Office', '9:00a – 12:00p'], [4, 5, 'agent', 'Hope', '12:00p – 5:00p']],
+  'sat',
+];
+const pct = (h: number) => (h / 9) * 100;
+---
+<div class="atile cc-sched" data-kind="cc-sched" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.5" data-fy="0.35" role="img" aria-label="ChurchCalls availability schedule: staff hours and the times Hope, the AI agent, answers calls, set by dragging across the week.">
+  <div class="atile-stage" style={`--w:${W};--h:${H}`}>
+    <header class="top">
+      <div><b>Availability</b><span>Set when your staff picks up and when Hope does.</span></div>
+      <div class="legend"><span><i class="k-agent"></i>Hope answers</span><span><i class="k-staff"></i>Staff answers</span></div>
+    </header>
+    <div class="cal">
+      <div class="head">
+        <span></span>
+        {days.map((d, i) => (
+          <span class:list={['day', { sat: i === 6 }]}><b>{d}</b><small>{i === 0 ? 'All day · Hope' : i === 6 ? '' : ['', '6h staff', '6h staff', '3h staff', '4h staff', '3h staff'][i]}</small>
+            {i === 6 && <em class="hand">Hand Hope the day</em>}
+          </span>
+        ))}
+      </div>
+      <div class="body">
+        <div class="times">{times.map((t) => <span>{t}</span>)}</div>
+        {cols.map((c, ci) => (
+          <div class:list={['col', { wed: ci === 3 }]} style={`--c:${ci}`}>
+            {c === 'all' && <span class="blk agent full" style="--k:0"><b>Hope</b><small>All day</small></span>}
+            {c === 'sat' && <span class="blk agent full satblk"><b>Hope</b><small>All day</small></span>}
+            {Array.isArray(c) && c.map(([a, l, k, t, s], bi) => (
+              <span class:list={['blk', k]} style={`top:${pct(a)}%;height:${pct(l)}%;--k:${ci * 3 + bi}`}><b>{t}</b>{s && <small>{s}</small>}</span>
+            ))}
+            {ci === 3 && <span class="blk agent drag" style={`top:${pct(5)}%;--hh:${pct(2.5)}%`}><b>Hope answers</b><small class="dt">1:00p – 3:30p</small></span>}
+          </div>
+        ))}
+      </div>
+    </div>
+    <div class="toast"><span class="ok">✓</span>Saved. Hope covers 23 hours this week.</div>
+    <svg class="atile-cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 10-7 1.5L9.5 21z" fill="#fff" stroke="#0d1013" stroke-width="1.5" stroke-linejoin="round" /></svg>
+  </div>
+</div>
+
+<style>
+  .cc-sched {
+    --primary: #62c074; --bg: #161b1e; --surface: #1d2429; --line: #2c363d; --text: #fff; --text-2: #98a2ad; --agent-bg: #22432b; --agent-tx: #bfe8c7; --staff-bg: #232c31;
+    background: var(--bg); color: var(--text); font-family: Figtree, var(--font-sans);
+  }
+  :global(html[data-theme='light']) .cc-sched { --bg: #f1f4f8; --surface: #fff; --line: #e0e3e7; --text: #161b1e; --text-2: #57636c; --agent-bg: #dff1e3; --agent-tx: #1f5a2c; --staff-bg: #fff; }
+  .top { position: absolute; left: 28px; right: 28px; top: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .top b { display: block; font-size: 26px; letter-spacing: -.02em; }
+  .top span { color: var(--text-2); font-size: 14px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; }
+  .k-agent { background: var(--agent-bg); border-left: 3px solid var(--primary); }
+  .k-staff { background: var(--staff-bg); border: 1px solid var(--text-2); }
+  .cal { position: absolute; left: 28px; right: 28px; top: 92px; bottom: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: grid; grid-template-rows: 60px 1fr; }
+  .head, .body { display: grid; grid-template-columns: 64px repeat(7, 1fr); }
+  .head { border-bottom: 1px solid var(--line); }
+  .day { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; border-left: 1px solid var(--line); }
+  .day b { font-size: 14px; }
+  .day small { font-size: 11px; color: var(--text-2); min-height: 14px; }
+  .hand { position: absolute; inset: 8px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--primary); color: #0f2a17; opacity: 0; transition: opacity .3s; }
+  .body { position: relative; }
+  .times { display: grid; grid-template-rows: repeat(9, 1fr); }
+  .times span { font-size: 11px; color: var(--text-2); padding: 4px 8px 0 0; text-align: right; border-top: 1px solid var(--line); }
+  .times span:first-child { border-top: 0; }
+  .col { position: relative; border-left: 1px solid var(--line); background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% calc(100% / 9); }
+  .blk { position: absolute; left: 4px; right: 4px; padding: 5px 7px; border-radius: 7px; display: grid; align-content: start; line-height: 1.25; overflow: hidden; opacity: 0; translate: 0 6px; transition: opacity .4s calc(var(--k, 0) * 45ms), translate .5s cubic-bezier(.2, .8, .2, 1) calc(var(--k, 0) * 45ms); }
+  .blk b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk small { font-size: 10.5px; opacity: .8; white-space: nowrap; }
+  .agent { background: var(--agent-bg); border-left: 3px solid var(--primary); color: var(--agent-tx); }
+  .staff { background: var(--staff-bg); border: 1px solid var(--line); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+  .full { top: 4px; bottom: 4px; }
+  .drag { height: 0; padding-block: 0; border: 1px dashed var(--primary); border-left-width: 3px; opacity: 1; translate: none; transition: height .9s cubic-bezier(.45, 0, .2, 1), padding .2s; }
+  .drag .dt { opacity: 0; transition: opacity .3s .6s; }
+  .satblk { opacity: 0; scale: .96; transition: opacity .4s, scale .4s cubic-bezier(.34, 1.4, .5, 1); translate: none; }
+  .toast { position: absolute; right: 44px; bottom: 44px; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 20px 50px -16px rgba(0, 0, 0, .5); font-size: 14px; font-weight: 600; opacity: 0; translate: 0 10px; transition: opacity .35s, translate .45s cubic-bezier(.2, .8, .2, 1); }
+  .ok { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: #0f2a17; font-size: 13px; }
+
+  .cc-sched[data-step] .blk:not(.drag):not(.satblk) { opacity: 1; translate: 0 0; }
+  .cc-sched[data-step='2'] .drag, .cc-sched[data-step='3'] .drag, .cc-sched[data-step='4'] .drag { height: var(--hh); padding-block: 5px; }
+  .cc-sched[data-step='2'] .drag .dt, .cc-sched[data-step='3'] .drag .dt, .cc-sched[data-step='4'] .drag .dt { opacity: 1; }
+  .cc-sched[data-step='3'] .drag, .cc-sched[data-step='4'] .drag { border-style: solid; border-width: 0 0 0 3px; }
+  .cc-sched[data-step='3'] .sat:hover .hand, .cc-sched.hov .hand { opacity: 1; }
+  .cc-sched[data-step='4'] .satblk { opacity: 1; scale: 1; }
+  .cc-sched[data-step='4'] .sat small::after { content: 'All day · Hope'; }
+  .cc-sched[data-step='4'] .toast { opacity: 1; translate: 0 0; }
+  .cc-sched.reset * { transition: none !important; }
+</style>
+
+<script>
+  import { tiles, wait, pointAt } from './tiles';
+  tiles('cc-sched', async (el, alive) => {
+    const cur = el.querySelector('.atile-cursor')!;
+    const wed = el.querySelector('.col.wed')!, drag = el.querySelector('.drag')!, sat = el.querySelector('.day.sat')!;
+    el.classList.add('reset'); delete el.dataset.step; el.classList.remove('hov'); cur.classList.remove('on');
+    await wait(60); el.classList.remove('reset');
+    await wait(200);
+    el.dataset.step = '1';                                   // the week fills in
+    await wait(1600); if (!alive()) return;
+    pointAt(el, drag, 0.5, 0); cur.classList.add('on');
+    await wait(950); cur.classList.add('down');
+    el.dataset.step = '2';                                   // drag out Hope's afternoon
+    pointAt(el, wed, 0.5, 0.833);
+    await wait(1000); cur.classList.remove('down');
+    el.dataset.step = '3';
+    await wait(700); if (!alive()) return;
+    pointAt(el, sat); el.classList.add('hov');               // hand Saturday to Hope
+    await wait(1100); cur.classList.add('down');
+    await wait(160); cur.classList.remove('down'); el.classList.remove('hov');
+    el.dataset.step = '4';
+    await wait(900); cur.classList.remove('on');
+    await wait(3200);
+  }, (el) => { el.dataset.step = '4'; });
+</script>

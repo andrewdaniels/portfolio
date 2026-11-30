@@ -3,11 +3,13 @@
 import HoverSlides from './HoverSlides.astro';
 import KnowHimHero from './KnowHimHero.astro';
 import UncomnHero from './UncomnHero.astro';
+import ProjectTile from './tiles/ProjectTile.astro';
 interface Props { project: any; variant?: 'full' | 'tile'; layers?: number; phone?: string }
 const { project, variant = 'full', layers = 3, phone } = Astro.props;
 const d = project.data;
 const imgs = [d.cover, ...d.thumbs, ...d.shots].filter(Boolean);
 ---
-{d.mockup === 'knowhim' ? <KnowHimHero variant={variant} />
+{variant === 'tile' && d.port ? <ProjectTile port={d.port} card />
+  : d.mockup === 'knowhim' ? <KnowHimHero variant={variant} />
   : d.mockup === 'uncomn' ? <UncomnHero width={phone} />
   : <HoverSlides images={imgs} alt={d.title} />}

@@ -8,6 +8,7 @@ import Stats from '../../components/Stats.astro';
 import YwambasePort from '../../components/ports/YwambasePort.astro';
 import ChurchcallsPort from '../../components/ports/ChurchcallsPort.astro';
 import CoffeenotesPort from '../../components/ports/CoffeenotesPort.astro';
+import ProjectTile from '../../components/tiles/ProjectTile.astro';
 import { getProjects } from '../../lib/content';
 
 export async function getStaticPaths() {
@@ -84,8 +85,9 @@ const gallery = port === 'ywambase' ? [] : [...new Set([...(d.gallery === 'phone
       </section>
     )}
 
-    {gallery.length > 0 && (
+    {(gallery.length > 0 || port) && (
       <section class:list={['wrap gallery', `g-${d.gallery}`]}>
+        {port && <div class="g-item g-anim reveal"><ProjectTile port={port} /></div>}
         {gallery.map((src, i) => (
           <button class:list={['g-item reveal', { wide: d.gallery === 'mixed' && i % 3 === 0 }]} data-lightbox={src} aria-label="Enlarge image">
             <img src={src} alt={`${d.title} screen ${i + 1}`} loading="lazy" decoding="async" />
@@ -143,6 +145,8 @@ const gallery = port === 'ywambase' ? [] : [...new Set([...(d.gallery === 'phone
   .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: clamp(40px, 6vw, 80px); }
   .g-item { border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); cursor: zoom-in; }
   .g-item.wide { grid-column: span 2; }
+  /* the animated tile leads the gallery, full width */
+  .g-anim { grid-column: 1 / -1; position: relative; aspect-ratio: 3 / 2; max-height: 82vh; cursor: default; }
   .g-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 1s var(--ease); }
   .g-item:hover img { transform: scale(1.02); }
   .next { display: grid; gap: 8px; padding-top: clamp(56px, 8vw, 120px); padding-bottom: clamp(56px, 8vw, 120px); }
