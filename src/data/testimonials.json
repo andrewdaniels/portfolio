@@ -10,6 +10,15 @@
     "project": "churchcalls-ai"
   },
   {
+    "name": "Ankush",
+    "role": "CEO",
+    "company": "Deepword Ai",
+    "year": 2019,
+    "headline": "…Our landing page has been seeing 15% higher conversions as a result of their redesign.",
+    "quote": "Andrew and his team are complete professionals. They beautifully redesigned our SaaS's landing page and web application, all within 3 weeks. Any changes or modifications we requested, they made within 24 hours. So far, our landing page has been seeing 15% higher conversions as a result of their redesign. Andrew has incredible communication and it's obvious that they make this a priority. They are even offering to make minor changes into the future, should we need them. We will be coming back to them for any future design updates.",
+    "photo": "/media/people/0_wun-xir1e2iykqvj.webp"
+  },
+  {
     "name": "Abel Mengistu",
     "role": "Co-Founder",
     "company": "FlutterFlow",
@@ -20,15 +29,6 @@
     "project": "flutterflow"
   },
   {
-    "name": "Ankush",
-    "role": "CEO",
-    "company": "Deepword Ai",
-    "year": 2019,
-    "headline": "…Our landing page has been seeing 15% higher conversions as a result of their redesign.",
-    "quote": "Andrew and his team are complete professionals. They beautifully redesigned our SaaS's landing page and web application, all within 3 weeks. Any changes or modifications we requested, they made within 24 hours. So far, our landing page has been seeing 15% higher conversions as a result of their redesign. Andrew has incredible communication and it's obvious that they make this a priority. They are even offering to make minor changes into the future, should we need them. We will be coming back to them for any future design updates.",
-    "photo": "/media/people/0_wun-xir1e2iykqvj.webp"
-  },
-  {
     "name": "Grant Cooper",
     "role": "Founder of Cometly",
     "company": "Cometly",
@@ -37,6 +37,15 @@
     "quote": "Andrew has amazing design skills! As a SaaS product (both mobile and web application) he fully understands UX / UI that made our product launch super successful! I would recommend Andrew & Kaleo Design to anyone! Also, Andrew and his team are VERY easy to work with!",
     "photo": "/media/people/1742334276229.webp",
     "project": "cometly"
+  },
+  {
+    "name": "Lucy W.",
+    "role": "Head of Product",
+    "company": "RentCheck",
+    "year": 2021,
+    "headline": "Users often comment on the ease of use and intuitiveness of our app, due in large part to Kaleo's work.",
+    "quote": "His work made a significant impact on our product and business as a whole. Since the redesign user feedback has been very positive and user satisfaction has also increased (based on user ratings of our core ux). He was also very easy to work with - pleasant, flexible, and communicative.",
+    "photo": "/media/people/1752345108637.webp"
   },
   {
     "name": "Thouheed",
@@ -56,14 +65,5 @@
     "headline": "He provided an extremely fast turn around for such fantastic work.",
     "quote": "Kaleo’s work speaks for itself; our users are generally astonished when we tell them our app only launched a couple months ago because of how amazing the UX / design is. Since launching the overhauled app several months ago we've ~1000x'd our lifetime sales.",
     "photo": "/media/people/photo-1654110455429-cf322b40a906.webp"
-  },
-  {
-    "name": "Lucy W.",
-    "role": "Head of Product",
-    "company": "RentCheck",
-    "year": 2021,
-    "headline": "Users often comment on the ease of use and intuitiveness of our app, due in large part to Kaleo's work.",
-    "quote": "His work made a significant impact on our product and business as a whole. Since the redesign user feedback has been very positive and user satisfaction has also increased (based on user ratings of our core ux). He was also very easy to work with - pleasant, flexible, and communicative.",
-    "photo": "/media/people/1752345108637.webp"
   }
 ]

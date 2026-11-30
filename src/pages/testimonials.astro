@@ -16,15 +16,6 @@ const items = (testimonials as Array<(typeof testimonials)[number] & { project?:
   return { ...t, case: p ? { href: `/projects/${p.id}`, title: p.data.title, image: t.image || p.data.cover } : undefined };
 });
 
-// Masonry: place each card in whichever column is shorter so far (rough height estimate),
-// so both columns end close together. On mobile the columns dissolve and `order` restores the list order.
-const cols: Array<Array<{ t: (typeof items)[number]; i: number }>> = [[], []];
-const h = [0, 0];
-items.forEach((t, i) => {
-  const c = h[0] <= h[1] ? 0 : 1;
-  cols[c].push({ t, i });
-  h[c] += (t.case ? 340 : 0) + 140 + t.headline.length * 0.9 + t.quote.length * 0.42;
-});
 ---
 <Shell title="Testimonials" description="What founders and product leads at FlutterFlow, Cometly, ChurchCalls.ai and others say about working with Andrew.">
   <div class="t-page">
@@ -35,8 +26,8 @@ items.forEach((t, i) => {
     </header>
 
     <section class="masonry" aria-label="Testimonials">
-      {cols.map((col) => (<div class="mcol">{col.map(({ t, i }) => (
-        <figure class:list={['tq reveal', t.case && 'has-case']} style={`order:${i}`}>
+      {items.map((t) => (
+        <figure class:list={['tq', t.case && 'has-case']}>
           {t.case && (
             <a class="tq-media" href={t.case.href} aria-label={`${t.case.title} case study`}>
               <img src={t.case.image} alt={`${t.case.title} product mock-up`} loading="lazy" decoding="async" />
@@ -54,7 +45,7 @@ items.forEach((t, i) => {
             </figcaption>
           </div>
         </figure>
-      ))}</div>))}
+      ))}
     </section>
   </div>
 
@@ -64,7 +55,7 @@ items.forEach((t, i) => {
 <style>
   /* generous side margins on desktop: the content column caps out and centres */
   .t-page {
-    max-width: 1120px; margin-inline: auto;
+    max-width: 1240px; margin-inline: auto;
     padding: 0 clamp(20px, 6vw, 96px) clamp(56px, 8vw, 120px);
     box-sizing: content-box;
   }
@@ -72,16 +63,17 @@ items.forEach((t, i) => {
   .page-head h1 { max-width: 15ch; margin-top: 14px; }
   .page-head .lede { margin-top: 20px; }
 
-  .masonry { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-  .mcol { display: flex; flex-direction: column; gap: 12px; }
+  /* true masonry: CSS columns, cards flow down each column and never split */
+  .masonry { columns: 3; column-gap: 12px; }
   .tq {
+    break-inside: avoid; margin: 0 0 12px; width: 100%;
     border-radius: var(--radius-shell); background: var(--surface);
     overflow: hidden; display: flex; flex-direction: column;
   }
   .tq-media {
     position: relative; display: block; margin: 8px 8px 0;
     border-radius: var(--radius-inset); overflow: hidden;
-    background: var(--surface-2); aspect-ratio: 4 / 3;
+    background: var(--surface-2); aspect-ratio: 16 / 10;
   }
   .tq-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .8s var(--ease); }
   .tq-media:hover img { transform: scale(1.03); }
@@ -94,17 +86,15 @@ items.forEach((t, i) => {
     transition: background-color .3s, color .3s;
   }
   .tq-media:hover .tq-tag { background: var(--accent); color: var(--on-accent); }
-  .tq-body { padding: clamp(22px, 2.4vw, 32px); display: flex; flex-direction: column; gap: 24px; }
-  .tq-head { font-family: var(--font-display); font-size: clamp(20px, 1.8vw, 24px); font-weight: 700; letter-spacing: -.02em; line-height: 1.3; text-wrap: pretty; }
-  .tq-quote { color: var(--soft); font-size: 15.5px; line-height: 1.6; margin-top: 14px; }
+  .tq-body { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+  .tq-head { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; text-wrap: pretty; }
+  .tq-quote { color: var(--soft); font-size: 15px; line-height: 1.6; margin-top: 12px; }
   figcaption { display: flex; align-items: center; gap: 12px; }
   figcaption img, .tq-ph { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
   .tq-ph { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; }
   figcaption div { display: grid; line-height: 1.35; }
   figcaption span { font-size: 13px; }
 
-  @media (max-width: 760px) {
-    .masonry { display: flex; flex-direction: column; }
-    .mcol { display: contents; }
-  }
+  @media (max-width: 1100px) { .masonry { columns: 2; } }
+  @media (max-width: 700px) { .masonry { columns: 1; } }
 </style>
