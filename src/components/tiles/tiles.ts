@@ -22,7 +22,7 @@ const fit = (el: HTMLElement) => {
   const byWidth = el.dataset.fit === 'width';
   const s = byWidth ? cw / w : Math.max(cover, Math.min(cover * zoom, 0.72));
   const tx = byWidth ? 0 : Math.min(0, Math.max(cw - w * s, cw / 2 - fx * w * s));
-  let ty = Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
+  let ty = byWidth ? (ch - h * s) / 2 : Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
   // optionally pin an element (e.g. a phone screen) a fixed number of pixels below the top
   const anchor = el.dataset.anchor ? st.querySelector<HTMLElement>(el.dataset.anchor) : null;
   if (anchor) {
