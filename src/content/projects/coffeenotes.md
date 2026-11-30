@@ -13,7 +13,7 @@ shots: ["/media/coffeenotes-v2/brew-note-iphone.jpg", "/media/coffeenotes-v2/sca
 gallery: "mockups"
 order: 8
 featured: false
-status: "past"
+status: "now"
 link: "https://optimalcoffee.app"
 appStore: "https://apps.apple.com/app/id1583625309"
 port: "coffeenotes"

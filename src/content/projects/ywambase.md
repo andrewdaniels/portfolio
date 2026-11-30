@@ -13,6 +13,8 @@ shots: ["/media/mockups/ywambase/school.jpg", "/media/mockups/ywambase/planning.
 order: 3
 gallery: "mockups"
 featured: false
+status: "now"
+tagline: "Your whole base, in one place."
 link: "https://ywambase.com"
 port: "ywambase"
 stats:
