@@ -12,7 +12,7 @@ thumbs: ["/media/practis/practis_desktop_2.webp", "/media/practis/practis_deskto
 shots: ["/media/practis/practis_desktop_4.webp", "/media/practis/practis_desktop_5.webp", "/media/practis/practis_desktop_6.webp", "/media/practis/practis_desktop_7.webp", "/media/practis/practis_desktop_8.webp", "/media/practis/practis_mobile_2.webp", "/media/practis/practis_mobile_3.webp"]
 order: 13
 featured: false
-link: ""
+link: "https://www.practis.ai"
 draft: false
 ---
 
