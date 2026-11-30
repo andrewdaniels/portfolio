@@ -12,7 +12,8 @@ thumbs: ["/media/tribe-social/mobile_social_app_01.webp", "/media/tribe-social/p
 shots: ["/media/tribe-social/groups-lists_v1.1.webp", "/media/tribe-social/isometric_navbar_dark.webp", "/media/tribe-social/mobile_social_app_02.webp", "/media/tribe-social/mobile_social_app_03.webp", "/media/tribe-social/mobile_social_app_04.webp", "/media/tribe-social/modal_02.webp", "/media/tribe-social/modal_03.webp"]
 order: 4
 featured: false
-link: ""
+link: "https://trustmrr.com/startup/tribe-social"
+linkLabel: "Verified revenue on TrustMRR"
 draft: false
 ---
 
