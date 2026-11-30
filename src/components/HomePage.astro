@@ -15,9 +15,11 @@ const { openSheet, title } = Astro.props;
 const projects = await getProjects();
 const now = projects.filter((p) => p.data.status === 'now');
 const past = projects.filter((p) => p.data.status !== 'now');
-const moreIds = ['ywambase', 'churchcalls-ai', 'coffeenotes'];
-const more = moreIds.map((id) => projects.find((p) => p.id === id)).filter(Boolean) as typeof projects;
-const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
+const moreIds = ['churchcalls-ai'];
+const rest = past.filter((p) => !moreIds.includes(p.id));
+const selected = rest.slice(0, 4);
+const more = [...moreIds.map((id) => past.find((p) => p.id === id)).filter(Boolean), ...rest.slice(4)].slice(0, 3) as typeof projects;
+const count = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][now.length] ?? String(now.length);
 ---
 <Shell openSheet={openSheet} title={title}>
   <Hero />
@@ -25,7 +27,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   <!-- Building now -->
   <section class="section">
     <div class="section-head reveal">
-      <div><p class="eyebrow">01 · Building now</p><h2 class="h-lg">Two products I'm building and shipping myself.</h2></div>
+      <div><p class="eyebrow">01 · Building now</p><h2 class="h-lg">{count} products I'm building and shipping myself.</h2></div>
     </div>
     <div class="now-grid">
       {now.map((p) => {
@@ -34,7 +36,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
             <a class="stretch-link" href={`/projects/${p.id}`} aria-label={`${p.data.title} case study`}></a>
             <div class="now-media"><Mockup project={p} variant="tile" /></div>
             <div class="now-body">
-              <div class="now-top"><span class="chip live">Live</span><span class="faint mono">{p.data.years}</span></div>
+              <div class="now-top"><span class="chip live">{/beta/i.test(p.data.outcome) ? 'Beta' : 'Live'}</span><span class="faint mono">{p.data.years}</span></div>
               <h3 class="h-md">{p.data.title}</h3>
               <p class="now-tag">{p.data.tagline}</p>
               <p class="muted">{p.data.summary}</p>

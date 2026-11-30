@@ -15,7 +15,9 @@ const fit = (el: HTMLElement) => {
   if (!st) return;
   const w = +el.dataset.w!, h = +el.dataset.h!, cw = el.clientWidth, ch = el.clientHeight;
   const zoom = +(el.dataset.zoom || 1), fx = +(el.dataset.fx || 0.5), fy = +(el.dataset.fy || 0.5);
-  const s = Math.max(cw / w, ch / h) * zoom;
+  // zoom only helps small boxes: stop cropping once the UI is drawn at ~72% of its size
+  const cover = Math.max(cw / w, ch / h);
+  const s = Math.max(cover, Math.min(cover * zoom, 0.72));
   const tx = Math.min(0, Math.max(cw - w * s, cw / 2 - fx * w * s));
   const ty = Math.min(0, Math.max(ch - h * s, ch / 2 - fy * h * s));
   st.style.setProperty('--s', String(s));
