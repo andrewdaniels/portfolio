@@ -12,7 +12,7 @@ thumbs: ["/media/steader/steader_app_2.webp", "/media/steader/steader_app_1.webp
 shots: ["/media/steader/steader_app_7.webp", "/media/steader/steader_app_10.webp", "/media/steader/steader_app_18.webp", "/media/steader/steader_app_22.webp"]
 order: 11
 featured: false
-link: ""
+link: "https://steader.com"
 draft: false
 ---
 

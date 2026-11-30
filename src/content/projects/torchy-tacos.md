@@ -12,7 +12,7 @@ thumbs: ["/media/torchy-tacos/torchytacos_ordering_1.0.webp", "/media/torchy-tac
 shots: ["/media/torchy-tacos/761_2x_shots_so.webp", "/media/torchy-tacos/torchy_1.webp", "/media/torchy-tacos/torchy_2.webp", "/media/torchy-tacos/torchy_3.webp", "/media/torchy-tacos/torchy_6.webp"]
 order: 6
 featured: false
-link: ""
+link: "https://torchystacos.com"
 draft: false
 ---
 

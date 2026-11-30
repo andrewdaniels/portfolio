@@ -12,7 +12,7 @@ thumbs: ["/media/progentec/lightmodemedical_2-1x.webp", "/media/progentec/sideki
 shots: ["/media/progentec/sidekick_3.webp", "/media/progentec/sidekick_ipad_1.webp", "/media/progentec/sidekick_ipad_2.webp"]
 order: 9
 featured: false
-link: ""
+link: "https://progentec.com"
 draft: false
 ---
 

@@ -30,6 +30,8 @@ const projects = defineCollection({
     status: z.enum(['now', 'past']).default('past'),
     tagline: z.string().default(''),
     link: z.string().default(''),
+    /** TrustMRR startup page; shows a "Verified revenue" button on the case study */
+    trustmrr: z.string().default(''),
     /** store links for shipped mobile apps; each shows a download button on the case study */
     appStore: z.string().default(''),
     googlePlay: z.string().default(''),
