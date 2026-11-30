@@ -1,0 +1,9 @@
+---
+import Port from './Port.astro';
+import hero from '../../ports/churchcalls/hero.html?raw';
+import story from '../../ports/churchcalls/story.html?raw';
+interface Props { part: 'hero' | 'story' }
+const { part } = Astro.props;
+---
+<Port name="churchcalls" css="/ports/churchcalls.css" html={part === 'hero' ? hero : story} class={`cc-${part}`} label={part === 'hero' ? 'ChurchCalls.ai product preview' : undefined} />
+<script>import '../../ports/churchcalls/port.ts';</script>

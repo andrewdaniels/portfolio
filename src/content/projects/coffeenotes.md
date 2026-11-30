@@ -15,6 +15,13 @@ order: 8
 featured: false
 status: "past"
 link: "https://optimalcoffee.app"
+port: "coffeenotes"
+video: "/media/coffeenotes-v2/brew-review.mp4"
+videoPoster: "/media/coffeenotes-v2/brew-review-poster.jpg"
+stats:
+  - { value: 5, suffix: ".0", label: "App Store rating" }
+  - { value: 7, label: "Languages" }
+  - { value: 5, label: "Years on the App Store" }
 draft: false
 tagline: "Remember how you brewed it. Share it with friends."
 ---
