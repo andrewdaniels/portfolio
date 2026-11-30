@@ -15,9 +15,12 @@ const { openSheet, title } = Astro.props;
 const projects = await getProjects();
 const now = projects.filter((p) => p.data.status === 'now');
 const past = projects.filter((p) => p.data.status !== 'now');
-const moreIds = ['ywambase', 'churchcalls-ai', 'coffeenotes'];
-const more = moreIds.map((id) => projects.find((p) => p.id === id)).filter(Boolean) as typeof projects;
-const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
+// Past work: the first two by order, then YWAM Base and Coffee Notes (their animated tiles)
+const pick = (ids: string[]) => ids.map((id) => past.find((p) => p.id === id)).filter(Boolean) as typeof projects;
+const featuredPast = pick(['ywambase', 'coffeenotes']);
+const selected = [...past.filter((p) => !featuredPast.includes(p) && p.id !== 'churchcalls-ai').slice(0, 2), ...featuredPast];
+const more = [...pick(['churchcalls-ai']), ...past.filter((p) => !selected.includes(p) && p.id !== 'churchcalls-ai')].slice(0, 3);
+const count = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][now.length] ?? String(now.length);
 ---
 <Shell openSheet={openSheet} title={title}>
   <Hero />
@@ -25,7 +28,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   <!-- Building now -->
   <section class="section">
     <div class="section-head reveal">
-      <div><p class="eyebrow">01 · Building now</p><h2 class="h-lg">Two products I'm building and shipping myself.</h2></div>
+      <div><p class="eyebrow">01 · Building now</p><h2 class="h-lg">{count} products I'm building and shipping myself.</h2></div>
     </div>
     <div class="now-grid">
       {now.map((p) => {
@@ -34,7 +37,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
             <a class="stretch-link" href={`/projects/${p.id}`} aria-label={`${p.data.title} case study`}></a>
             <div class="now-media"><Mockup project={p} variant="tile" /></div>
             <div class="now-body">
-              <div class="now-top"><span class="chip live">Live</span><span class="faint mono">{p.data.years}</span></div>
+              <div class="now-top"><span class="chip live">{/beta/i.test(p.data.outcome) ? 'Beta' : 'Live'}</span><span class="faint mono">{p.data.years}</span></div>
               <h3 class="h-md">{p.data.title}</h3>
               <p class="now-tag">{p.data.tagline}</p>
               <p class="muted">{p.data.summary}</p>
@@ -88,7 +91,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   <section class="section">
     <div class="section-head reveal">
       <div><p class="eyebrow">04 · Kind words</p><h2 class="h-lg">My clients would agree.</h2></div>
-      <div class="t-nav"><button class="icon-btn" data-t="-1" aria-label="Previous"><Icon name="left" size={18} /></button><button class="icon-btn" data-t="1" aria-label="Next"><Icon name="right" size={18} /></button></div>
+      <div class="t-nav"><a class="btn ghost" href="/testimonials">All testimonials <Icon name="arrow" size={16} /></a><button class="icon-btn" data-t="-1" aria-label="Previous"><Icon name="left" size={18} /></button><button class="icon-btn" data-t="1" aria-label="Next"><Icon name="right" size={18} /></button></div>
     </div>
     <div class="t-track">
       {testimonials.map((t) => (
@@ -99,7 +102,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
           </blockquote>
           <figcaption>
             {t.photo ? <img src={t.photo} alt="" width="40" height="40" loading="lazy" /> : <span class="t-ph">{t.name[0]}</span>}
-            <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span></div>
+            <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span>{'note' in t && t.note && <span class="faint t-note">{t.note}</span>}</div>
           </figcaption>
         </figure>
       ))}
@@ -151,7 +154,9 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
 
   .work-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 
-  .t-nav { display: flex; gap: 6px; }
+  .t-nav { display: flex; gap: 6px; align-items: center; }
+  .t-nav .btn { margin-right: 6px; }
+  @media (max-width: 760px) { .t-nav .icon-btn { display: none; } }
   .t-track { display: grid; grid-auto-flow: column; grid-auto-columns: min(440px, 86%); gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
   .t-track::-webkit-scrollbar { display: none; }
   .tcard { scroll-snap-align: start; border-radius: var(--radius-lg); background: var(--surface); padding: 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
@@ -162,6 +167,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   .t-ph { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; }
   figcaption div { display: grid; line-height: 1.35; }
   figcaption span { font-size: 13px; }
+  .t-note { font-size: 12px; font-style: italic; }
   .more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
   @media (max-width: 960px) {

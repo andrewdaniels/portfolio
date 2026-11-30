@@ -13,25 +13,16 @@ shots: ["/media/mockups/ywambase/school.jpg", "/media/mockups/ywambase/planning.
 order: 3
 gallery: "mockups"
 featured: false
+tagline: "Your whole base, in one place."
 link: "https://ywambase.com"
+port: "ywambase"
+stats:
+  - { value: 13, label: "Modules" }
+  - { value: 7, label: "Apps it replaces" }
+  - { value: 3, label: "Role-aware views" }
+  - { value: 2, label: "Themes, light and dark" }
 draft: false
 ---
-
-## The problem
-
-Running a YWAM base means juggling schools, students, staff, budgets, kitchens, vehicles and buildings, usually across a dozen disconnected tools. Information lives in spreadsheets, group chats, task boards and shared drives, so the answer to a simple question ("who's driving to the airport Friday?" or "what does this student still owe?") takes a round of messages.
-
-## The product
-
-YWAM Base brings every part of base life into one place:
-
-- **Schools & students:** school pages, student records and filterable saved views.
-- **Planning:** a timeline for the year across schools and events.
-- **Budgeting & finances:** budgets, student balances, invoices and support gifts.
-- **Maintenance:** tickets for buildings and grounds.
-- **Transportation:** drag to book vehicles.
-- **Meals:** menus and meal-credit headcounts for the kitchen.
-- **Community:** calendar, chat, announcements, a feed, hospitality, work duties, rooms and appointments.
 
 ## Design decisions
 

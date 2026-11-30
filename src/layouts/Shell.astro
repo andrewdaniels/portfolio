@@ -43,7 +43,7 @@ const nav = [
     <link rel="preload" href="/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&family=Inclusive+Sans&display=swap" />
     <script is:inline>
       (function () {
         var t = null;
@@ -52,6 +52,7 @@ const nav = [
         document.documentElement.dataset.theme = t;
       })();
     </script>
+    <slot name="head" />
   </head>
   <body data-open-sheet={openSheet}>
     <div class="shell">
@@ -165,8 +166,14 @@ const nav = [
       if (auto) requestAnimationFrame(() => openSheet(auto));
 
       // ---------- reveal on scroll
+      // things that arrive together come in one after another
       const io = new IntersectionObserver(
-        (entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }),
+        (entries) => entries.filter((en) => en.isIntersecting).forEach((en, i) => {
+          const el = en.target as HTMLElement;
+          el.style.setProperty('--rv-d', `${Math.min(i, 6) * 70}ms`);
+          el.classList.add('in');
+          io.unobserve(el);
+        }),
         { threshold: 0.12 }
       );
       document.querySelectorAll('.reveal').forEach((el) => io.observe(el));

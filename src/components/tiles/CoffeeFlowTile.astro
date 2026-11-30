@@ -1,0 +1,393 @@
+---
+/**
+ * Coffee Notes screen flow, rebuilt in HTML from the app's own Flutter screens
+ * (coffeenotes/lib): Brew ratio (tool_coffee_ratio_calculator + TapeSection + DotVessel),
+ * Brew timer (brew_session_page + DotTimerPainter + PourGraphPainter), New brew note
+ * (create_note_page: recipe card and the 1–7 rating row) and the share card
+ * (share_brew_card). Colors, type sizes and copy come from the app's theme and l10n.
+ */
+interface Props { zoom?: number }
+const { zoom = 1 } = Astro.props;
+const W = 1000, H = 680;
+const steps = ['Set the ratio', 'Time every pour', 'Rate the brew', 'Share the brew'];
+// DotVessel: a V60 cone over a carafe, in dots
+const cone: [number, number][] = [], body: [number, number, number][] = [];
+for (let r = 0; r < 8; r++) { const n = 15 - r * 1.6 | 0; for (let k = 0; k < n; k++) cone.push([95 - (n - 1) * 6.5 + k * 13, 8 + r * 13]); }
+for (let r = 0; r < 9; r++) { const n = 8 + Math.round(4 * Math.sin(Math.PI * Math.min(1, (r / 8) * 1.15))); for (let k = 0; k < n; k++) body.push([95 - (n - 1) * 6.5 + k * 13, 124 + r * 13, 8 - r]); }
+const ticks = (from: number, to: number, label: (v: number) => string, every: number) =>
+  Array.from({ length: Math.round((to - from) * 10) + 1 }, (_, i) => { const v = from + i / 10; const major = Math.abs(v - Math.round(v)) < 1e-6; const mid = !major && Math.abs(v * 2 - Math.round(v * 2)) < 1e-6; return { major, mid, lab: major && Math.round(v) % every === 0 ? label(Math.round(v)) : '' }; });
+const coffeeTicks = ticks(10, 30, (v) => String(v), 5);
+const ratioTicks = ticks(12, 20, (v) => `1:${v}`, 1);
+const ICON = {
+  back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></svg>',
+  watch: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>',
+};
+---
+<div class="atile cn-flow" data-kind="cn-flow" data-w={W} data-h={H} data-zoom={zoom} data-fx="0.72" data-fy="0.3" data-fit="width" role="img" aria-label="Coffee Notes flow, from the app's own screens: Brew ratio set to 20 g at 1:16, the brew timer and pour map, a new brew note rated 6 of 7, and the share card.">
+  <div class="atile-stage" style={`--w:${W};--h:${H}`}>
+    <div class="dots" aria-hidden="true"></div>
+    <div class="side">
+      <span class="brand"><i></i>optimal<span>coffee</span></span>
+      <ol>{steps.map((s, i) => <li><span class="n">{i + 1}</span>{s}<span class="bar"><i></i></span></li>)}</ol>
+    </div>
+    <div class="phone">
+      <div class="island"></div>
+      <div class="screens">
+        <div class="ios">
+          <span class="clock">9:41</span>
+
+          <!-- 1 · Brew ratio (tool_coffee_ratio_calculator) -->
+          <section class="scr s1">
+            <header class="hd"><span set:html={ICON.back} /><b>Brew ratio</b></header>
+            <svg class="vessel" viewBox="0 0 190 236" aria-hidden="true">
+              {cone.map(([x, y]) => <circle cx={x} cy={y} r="3.4" class="cone" />)}
+              {body.map(([x, y, r]) => <circle cx={x} cy={y} r="3.4" data-r={r} class="bd" />)}
+            </svg>
+            <div class="water"><p class="lbl">Total water</p><p class="big"><b class="v-w">256</b><span> g</span><i set:html={ICON.edit} /></p></div>
+            <div class="tape-sec">
+              <div class="tsh"><span class="tt">Coffee</span><b class="v-c">16.0<small> g</small></b><span class="picks"><i>15 g</i><i class="pk20">20 g</i><i>30 g</i></span></div>
+              <div class="tape"><div class="strip s-c" style="--v:16;--from:10">{coffeeTicks.map((t) => <i class:list={{ M: t.major, m: t.mid }}>{t.lab && <em>{t.lab}</em>}</i>)}</div><span class="mark"></span></div>
+            </div>
+            <div class="tape-sec">
+              <div class="tsh"><span class="tt">Ratio</span><b>1:16</b><span class="picks"><i>1:15</i><i class="on">1:16</i><i>1:17</i></span></div>
+              <div class="tape"><div class="strip" style="--v:16;--from:12">{ratioTicks.map((t) => <i class:list={{ M: t.major, m: t.mid }}>{t.lab && <em>{t.lab}</em>}</i>)}</div><span class="mark"></span></div>
+            </div>
+            <div class="acts"><span class="btn fill">Create Brew Note</span><span class="btn line b-timer">Brew with timer</span></div>
+          </section>
+
+          <!-- 2 · Brew timer (brew_session_page) -->
+          <section class="scr s2">
+            <header class="hd"><span set:html={ICON.back} /><b class="ttl">Brew</b><span class="act">Finish</span></header>
+            <div class="face"><canvas class="ring" width="600" height="600"></canvas><div class="read"><b class="clk">0:00</b><span class="st">Waiting</span></div></div>
+            <div class="pmap">
+              <p><span>POUR MAP</span><span class="trail">0 / 320 g · 0 pours</span></p>
+              <canvas class="graph" width="700" height="280"></canvas>
+              <p class="ax"><span>0:00</span><span>1:00</span><span>2:00</span><span>3:00</span></p>
+            </div>
+            <div class="acts row run"><span class="round" set:html={ICON.pause} /><span class="btn fill pour">Start pour</span></div>
+            <div class="acts row done"><span class="btn line w120">Share</span><span class="btn fill b-note">Create brew note</span></div>
+          </section>
+
+          <!-- 3 · New brew note (create_note_page) -->
+          <section class="scr s3">
+            <div class="scroll">
+              <header class="hd"><span set:html={ICON.back} /><b>New brew note</b></header>
+              <div class="card coffee"><span class="bag"></span><div><b>Guji Hambela</b><small>Ethiopia · Washed</small></div></div>
+              <div class="card recipe">
+                <div class="r3"><div><p class="caps">COFFEE</p><b>20 <small>g</small></b></div><div><p class="caps">WATER</p><b>320 <small>g</small></b></div><div><p class="caps">RATIO</p><b>1:16</b></div></div>
+                <div class="r1"><div><p class="caps">BREW TIME</p><b>3:10</b></div><span class="pill"><i set:html={ICON.watch} />Use timer</span></div>
+                <div class="r1 pm"><canvas class="graph g2" width="700" height="280"></canvas></div>
+              </div>
+              <div class="card gear"><div><p class="caps">BREWER · SETS THE METHOD</p><b>Hario V60</b></div><div><p class="caps">GRINDER</p><b>Comandante C40</b></div></div>
+              <div class="rating">
+                <p class="rh"><span class="caps">RATING</span><span class="caps tx rv">– / 7</span></p>
+                <div class="dots7">{Array.from({ length: 7 }, () => <i></i>)}</div>
+              </div>
+              <div class="notes"><p class="caps">NOTES</p><div class="card nt"><span class="typed"></span><span class="ph">How did it taste? What will you change next time?</span></div></div>
+            </div>
+            <div class="pin"><span class="btn fill b-save">Save note</span></div>
+          </section>
+
+          <!-- 4 · Share card (share_brew_card) -->
+          <section class="scr s4">
+            <div class="sbg"></div>
+            <div class="share">
+              <p class="top"><span class="lg"><i></i>optimal<span>coffee</span></span><span>V60 · Nov 30</span></p>
+              <div class="glass">
+                <div class="sec"><b class="cn">Guji Hambela</b><small>Ethiopia · Washed</small><p class="chips"><i>Citrus</i><i>Black tea</i><i>Honey</i></p></div>
+                <div class="sec">
+                  <div class="bt"><div><p class="l">Brew time</p><b class="t48">3:10</b></div><div class="rt"><p class="l">Rating</p><b>6 <span>★</span></b></div></div>
+                  <div class="st4"><div><p class="l">Coffee</p><b>20 g</b></div><div><p class="l">Water</p><b>320 g</b></div><div><p class="l">Ratio</p><b>1:16</b></div><div><p class="l">Grind</p><b>22</b></div></div>
+                </div>
+                <div class="sec"><canvas class="graph g3" width="700" height="280"></canvas></div>
+                <div class="sec q">“Bright and sweet, like black tea.”</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <span class="tap"></span>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* the app's dark theme (ff_theme DarkModeTheme) */
+  .cn-flow { --bg: #14191c; --sb: #1d2429; --pb: #232c31; --alt: #2e3940; --tx: #fff; --ink: 255, 255, 255; --sec: #72828e; color: var(--tx); background: var(--bg); font-family: Figtree, var(--font-sans); }
+  :global(html[data-theme='light']) .cn-flow { --bg: #eef1f3; --sb: #fff; --pb: #f1f4f8; --alt: #c8d7e4; --tx: #0b191e; --ink: 11, 25, 30; --sec: #516269; }
+  .dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(var(--ink), .14) 1.4px, transparent 1.6px); background-size: 22px 22px; mask-image: radial-gradient(ellipse 60% 70% at 68% 50%, #000, transparent 75%); }
+  .side { position: absolute; left: 56px; top: 0; bottom: 0; width: 360px; display: grid; align-content: center; gap: 40px; }
+  .brand, .lg { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+  .brand { font-size: 20px; }
+  .brand span, .lg span { color: var(--sec); font-weight: 500; }
+  .brand i, .lg i { width: 18px; height: 18px; border-radius: 50%; border: 2.5px dotted currentColor; }
+  ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 22px; }
+  li { position: relative; display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 600; letter-spacing: -.02em; color: var(--sec); transition: color .4s; padding-bottom: 12px; }
+  .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; border: 1.5px solid rgba(var(--ink), .25); transition: background .4s, color .4s, border-color .4s; }
+  li .bar { position: absolute; left: 48px; right: 0; bottom: 0; height: 2px; background: rgba(var(--ink), .1); border-radius: 2px; overflow: hidden; }
+  li .bar i { display: block; height: 100%; width: 0; background: var(--tx); }
+
+  .phone { position: absolute; right: 56px; top: 5px; width: 320px; height: 669px; border-radius: 50px; background: #0b0e10; padding: 10px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .08); }
+  .island { position: absolute; top: 19px; left: 50%; translate: -50% 0; width: 96px; height: 27px; border-radius: 20px; background: #000; z-index: 3; }
+  .screens { position: relative; width: 300px; height: 649px; border-radius: 40px; overflow: hidden; background: var(--sb); }
+  /* screens are laid out at the app's 390 × 844 points and scaled to the phone */
+  .ios { position: absolute; left: 0; top: 0; width: 390px; height: 844px; transform: scale(.7692); transform-origin: 0 0; font-size: 16px; }
+  .clock { position: absolute; left: 44px; top: 18px; font-weight: 600; font-size: 17px; z-index: 2; }
+  .scr { position: absolute; inset: 0; padding: 58px 20px 34px; display: flex; flex-direction: column; opacity: 0; translate: 50px 0; transition: opacity .45s, translate .6s cubic-bezier(.2, .8, .2, 1); }
+  .scr.on { opacity: 1; translate: 0 0; }
+  .scr.out { opacity: 0; translate: -50px 0; }
+  .hd { display: flex; align-items: center; gap: 6px; height: 48px; flex: none; }
+  .hd b { font-size: 18px; font-weight: 700; flex: 1; }
+  .hd .act { color: rgba(var(--ink), .7); font-size: 14px; }
+  .lbl { margin: 0; color: rgba(var(--ink), .7); font-size: 14px; }
+  .caps { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .2px; color: rgba(var(--ink), .7); }
+  .tx { color: var(--tx); }
+  .btn { display: grid; place-items: center; height: 48px; border-radius: 8px; font-size: 16px; font-weight: 500; transition: scale .15s; }
+  .btn.fill { background: var(--tx); color: var(--sb); }
+  .btn.line { border: 1px solid var(--alt); }
+  .btn.press { scale: .96; }
+  .acts { display: grid; gap: 12px; margin-top: auto; }
+  .acts.row { display: flex; gap: 12px; align-items: center; }
+  .acts.row .btn { flex: 1; }
+  .w120 { flex: none !important; width: 120px; }
+
+  /* 1 · ratio */
+  .vessel { width: 170px; height: 210px; align-self: center; margin-top: 4px; }
+  .vessel circle { fill: var(--tx); }
+  .vessel .cone { opacity: .85; }
+  .vessel .bd { opacity: .16; transition: opacity .25s; }
+  .vessel .bd.f { opacity: .9; }
+  .water { margin: 6px 0 8px; }
+  .big { margin: 6px 0 0; display: flex; align-items: baseline; gap: 2px; font-family: 'Inclusive Sans', Figtree, sans-serif; }
+  .big b { font-size: 57px; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big span { font-size: 24px; color: rgba(var(--ink), .7); }
+  .big i { color: rgba(var(--ink), .7); margin-left: 6px; align-self: center; }
+  .tape-sec { padding: 10px 0 12px; }
+  .tsh { display: flex; align-items: center; gap: 10px; }
+  .tt { font-size: 14px; color: rgba(var(--ink), .7); }
+  .tsh b { font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 32px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .tsh b small { font-family: Figtree, sans-serif; font-size: 14px; color: rgba(var(--ink), .7); }
+  .picks { margin-left: auto; display: flex; gap: 6px; }
+  .picks i { font-style: normal; font-size: 13px; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--alt); transition: background .3s, color .3s, border-color .3s; }
+  .picks i.on { background: var(--tx); color: var(--sb); border-color: var(--tx); }
+  .tape { position: relative; height: 52px; overflow: hidden; margin-top: 6px; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+  .strip { position: absolute; left: 50%; bottom: 0; display: flex; align-items: flex-end; height: 100%; translate: calc((var(--v) - var(--from)) * -90px - 4.5px) 0; transition: translate 1.4s cubic-bezier(.45, 0, .2, 1); }
+  .strip i { position: relative; flex: none; width: 9px; display: flex; justify-content: center; height: 12px; }
+  .strip i::after { content: ''; width: 1.5px; height: 100%; background: rgba(var(--ink), .3); border-radius: 1px; }
+  .strip i.m { height: 20px; }
+  .strip i.M { height: 28px; }
+  .strip em { position: absolute; bottom: 34px; font-style: normal; font-size: 11px; color: rgba(var(--ink), .7); white-space: nowrap; }
+  .mark { position: absolute; left: 50%; bottom: 0; width: 3px; height: 36px; margin-left: -1.5px; border-radius: 2px; background: var(--tx); }
+
+  /* 2 · timer */
+  .face { position: relative; width: 300px; height: 300px; align-self: center; margin: 20px 0 18px; }
+  .face canvas { width: 100%; height: 100%; }
+  .read { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; }
+  .clk { font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 64px; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+  .st { font-size: 14px; color: rgba(var(--ink), .7); }
+  .pmap p { display: flex; justify-content: space-between; margin: 0; font-size: 12px; color: rgba(var(--ink), .7); }
+  .pmap p:first-child span:first-child { font-weight: 600; }
+  .graph { width: 100%; height: auto; display: block; margin: 10px 0 6px; }
+  .round { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--alt); display: grid; place-items: center; }
+  .s2 .done { display: none; }
+  .s2.fin .done { display: flex; }
+  .s2.fin .run { display: none; }
+
+  /* 3 · new brew note */
+  .s3 { padding: 0; }
+  .scroll { padding: 58px 20px 120px; display: flex; flex-direction: column; gap: 12px; transition: translate 1.2s cubic-bezier(.45, 0, .2, 1); }
+  .s3.down .scroll { translate: 0 -300px; }
+  .card { border: 1px solid var(--alt); border-radius: 12px; background: var(--sb); }
+  .coffee { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .bag { width: 40px; height: 48px; border-radius: 8px; background: linear-gradient(160deg, #c79a6b, #7a4b2b); }
+  .coffee b { display: block; font-size: 16px; font-weight: 600; }
+  .coffee small { color: rgba(var(--ink), .7); font-size: 13px; }
+  .recipe > div + div { border-top: 1px solid rgba(var(--ink), .12); }
+  .r3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .r3 > div { padding: 12px 14px; }
+  .r3 > div + div { border-left: 1px solid rgba(var(--ink), .12); }
+  .recipe b, .gear b { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; line-height: 1.15; }
+  .recipe b small { font-size: 14px; color: rgba(var(--ink), .7); font-weight: 500; }
+  .r1 { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 14px; }
+  .r1.pm { display: block; padding: 4px 14px 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 99px; border: 1px solid var(--alt); font-size: 14px; }
+  .gear > div { padding: 10px 14px; }
+  .gear > div + div { border-top: 1px solid rgba(var(--ink), .12); }
+  .gear b { font-size: 16px; font-weight: 500; }
+  .rating { padding-top: 4px; }
+  .rh { display: flex; justify-content: space-between; margin: 0 0 8px; }
+  .dots7 { display: flex; justify-content: space-between; }
+  .dots7 i { width: 30px; height: 30px; margin: 4px; border-radius: 50%; border: 1.5px solid rgba(var(--ink), .4); transition: background .15s, border-color .15s; }
+  .dots7 i.on { background: var(--tx); border-color: var(--tx); }
+  .notes .caps { margin-bottom: 8px; }
+  .nt { padding: 14px; min-height: 80px; font-size: 15px; font-weight: 500; position: relative; }
+  .nt .ph { color: rgba(var(--ink), .4); }
+  .nt .typed:not(:empty) + .ph { display: none; }
+  .pin { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 20px 34px; background: linear-gradient(transparent, var(--sb) 35%); }
+
+  /* 4 · share card (always dark) */
+  .s4 { padding: 0; color: #fff; }
+  .sbg { position: absolute; inset: 0; background: #111517; background-image: radial-gradient(rgba(255, 255, 255, .16) 1.3px, transparent 1.5px); background-size: 16px 16px; }
+  .share { position: relative; padding: 70px 20px 40px; display: flex; flex-direction: column; gap: 12px; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 13px; color: #9aa6ae; }
+  .lg { font-size: 16px; color: #fff; }
+  .glass { border-radius: 16px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(29, 36, 41, .72); backdrop-filter: blur(16px); translate: 0 30px; opacity: 0; transition: translate .6s cubic-bezier(.2, .8, .2, 1) .1s, opacity .4s .1s, rotate .6s; }
+  .s4.on .glass { translate: 0 0; opacity: 1; }
+  .s4.sent .glass { translate: 0 -30px; rotate: -2deg; }
+  .sec { padding: 16px; }
+  .sec + .sec { border-top: 1px solid rgba(255, 255, 255, .12); }
+  .cn { display: block; font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 22px; font-weight: 700; }
+  .sec small { color: #9aa6ae; font-size: 13px; }
+  .chips { margin: 8px 0 0; display: flex; gap: 6px; }
+  .chips i { font-style: normal; font-size: 12px; padding: 4px 10px; border-radius: 8px; background: rgba(255, 255, 255, .12); }
+  .l { margin: 0; font-size: 11px; color: #9aa6ae; }
+  .bt { display: flex; align-items: flex-end; }
+  .bt > div:first-child { flex: 1; }
+  .t48 { font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 48px; font-weight: 400; line-height: 1; }
+  .rt { padding-left: 16px; }
+  .rt b { font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 22px; }
+  .rt b span { font-size: 18px; }
+  .st4 { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; }
+  .st4 b { font-family: 'Inclusive Sans', Figtree, sans-serif; font-size: 20px; font-weight: 400; }
+  .q { font-size: 14px; line-height: 20px; }
+
+  .tap { position: absolute; z-index: 4; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: rgba(var(--ink), .35); left: 160px; top: 600px; scale: 0; opacity: 0; pointer-events: none; }
+  .tap.go { animation: cn-tap .55s ease-out; }
+  @keyframes cn-tap { 0% { scale: .3; opacity: .9; } 100% { scale: 1.4; opacity: 0; } }
+  .cn-flow.reset * { transition: none !important; }
+</style>
+
+<script>
+  import { tiles, wait } from './tiles';
+
+  /* BrewMap stand-in: bloom, then two pours (the app's brew_session) */
+  const POURS: [number, number, number][] = [[0, 10, 50], [40, 70, 150], [90, 120, 120]];
+  const TOTAL = 190, GOAL = 320;
+  const gramsAt = (x: number) => { let g = 0; for (const [a, b, gr] of POURS) { if (x >= b) g += gr; else if (x > a) g += gr * (x - a) / (b - a); } return g; };
+  const pouringAt = (x: number) => POURS.some(([a, b]) => x >= a && x < b);
+  const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x) % 60).padStart(2, '0')}`;
+  const TAIL = [1, .8, .6, .45, .32, .2, .12];
+  const ink = (el: Element) => getComputedStyle(el).color;
+
+  /** DotTimerPainter: 60 faint dots, a bright head with a 6-dot fading tail. */
+  function drawRing(cv: HTMLCanvasElement, head: number, running: boolean) {
+    const c = cv.getContext('2d')!, w = cv.width, sc = w / 300, r = w / 2 - 9 * sc;
+    c.clearRect(0, 0, w, w); c.fillStyle = ink(cv);
+    for (let i = 0; i < 60; i++) {
+      const a = -Math.PI / 2 + (i / 60) * Math.PI * 2;
+      let rad = 3, op = .16;
+      if (running) { const b = (head - i + 60) % 60; if (b < TAIL.length) { const lo = Math.floor(b), f = b - lo, hi = Math.min(lo + 1, TAIL.length - 1); op = Math.max(op, TAIL[lo] + (TAIL[hi] - TAIL[lo]) * f); rad = 3 + Math.max(0, Math.min(1, 1 - b / 6)) * 2.5; } }
+      c.globalAlpha = op; c.beginPath(); c.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, rad * sc, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  /** PourGraphPainter: a dot column per 4 s, 18 rows; pouring solid, waiting grey, rest faint. */
+  function drawGraph(cv: HTMLCanvasElement, now: number) {
+    const c = cv.getContext('2d')!, span = 180, step = 4, cols = span / step + 1, rows = 18, pitch = cv.width / cols, k = pitch / 7.7;
+    c.clearRect(0, 0, cv.width, cv.height); c.fillStyle = ink(cv);
+    for (let col = 0; col < cols; col++) {
+      const t = col * step, past = t <= now, pouring = past && pouringAt(t);
+      const filled = past ? Math.round(gramsAt(Math.min(t + step, now)) / GOAL * rows) : 0;
+      for (let r = 0; r < rows; r++) {
+        const on = r < filled, [rad, op] = on ? (pouring ? [2.5, .95] : [2.2, .4]) : [1.6, .1];
+        c.globalAlpha = op; c.beginPath(); c.arc((col + .5) * pitch, cv.height - (r + .5) * pitch, rad * k, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  tiles('cn-flow', async (el, alive) => {
+    const scr = [...el.querySelectorAll<HTMLElement>('.scr')];
+    const lis = [...el.querySelectorAll<HTMLElement>('li')];
+    const tap = el.querySelector<HTMLElement>('.tap')!;
+    const phone = el.querySelector<HTMLElement>('.phone')!;
+    const q = <T extends Element = HTMLElement>(s: string) => el.querySelector<T>(s)!;
+    const show = (i: number) => {
+      scr.forEach((s, j) => { s.classList.toggle('on', j === i); s.classList.toggle('out', j < i); });
+      lis.forEach((l, j) => {
+        l.style.color = j === i ? 'var(--tx)' : '';
+        const n = l.querySelector<HTMLElement>('.n')!; n.style.background = j <= i ? 'var(--tx)' : ''; n.style.color = j <= i ? 'var(--bg)' : ''; n.style.borderColor = j <= i ? 'var(--tx)' : '';
+        const b = l.querySelector<HTMLElement>('.bar i')!;
+        b.style.transition = 'none'; b.style.width = j < i ? '100%' : '0';
+        if (j === i) requestAnimationFrame(() => { b.style.transition = 'width 4s linear'; b.style.width = '100%'; });
+      });
+    };
+    /** Tap ripple over a button, in phone coordinates. */
+    const press = async (btn: HTMLElement) => {
+      const p = phone.getBoundingClientRect(), b = btn.getBoundingClientRect(), s = p.width / phone.offsetWidth;
+      tap.style.left = `${(b.left - p.left + b.width / 2) / s}px`; tap.style.top = `${(b.top - p.top + b.height / 2) / s}px`;
+      tap.classList.remove('go'); void tap.offsetWidth; tap.classList.add('go');
+      btn.classList.add('press'); await wait(170); btn.classList.remove('press'); await wait(280);
+    };
+
+    // reset
+    el.classList.add('reset');
+    scr.forEach((s) => s.classList.remove('on', 'out', 'fin', 'down', 'sent'));
+    q('.s-c').style.setProperty('--v', '16'); q('.v-c').innerHTML = '16.0<small> g</small>'; q('.v-w').textContent = '256';
+    q('.pk20').classList.remove('on');
+    el.querySelectorAll('.vessel .bd').forEach((d) => d.classList.remove('f'));
+    el.querySelectorAll('.dots7 i').forEach((d) => d.classList.remove('on'));
+    q('.rv').textContent = '– / 7'; q('.typed').textContent = '';
+    q('.s2 .ttl').textContent = 'Brew'; q('.s2 .act').textContent = 'Finish';
+    drawRing(q<HTMLCanvasElement>('.ring'), 0, false); drawGraph(q<HTMLCanvasElement>('.graph'), 0);
+    drawGraph(q<HTMLCanvasElement>('.g2'), TOTAL); drawGraph(q<HTMLCanvasElement>('.g3'), TOTAL);
+    await wait(60); el.classList.remove('reset');
+
+    // 1 · Brew ratio: pick 20 g; the tape slides, water follows, the vessel fills
+    show(0); await wait(700);
+    await press(q('.pk20')); q('.pk20').classList.add('on');
+    q('.s-c').style.setProperty('--v', '20');
+    const bd = [...el.querySelectorAll('.vessel .bd')].sort((a, b) => +(b as HTMLElement).dataset.r! - +(a as HTMLElement).dataset.r!);
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1400) {
+      const p = Math.min(1, (performance.now() - t0) / 1400), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const g = 16 + 4 * e; q('.v-c').innerHTML = `${g.toFixed(1)}<small> g</small>`; q('.v-w').textContent = String(Math.round(g * 16));
+      const fill = Math.round((g * 16 / 800) * 2.1 * bd.length); bd.forEach((d, i) => d.classList.toggle('f', i < fill));
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    await wait(1000); if (!alive()) return;
+    await press(q('.b-timer'));
+
+    // 2 · Brew timer: the ring spins (faster while pouring), the pour map builds
+    show(1); await wait(500);
+    const ring = q<HTMLCanvasElement>('.ring'), graph = q<HTMLCanvasElement>('.graph');
+    await press(q('.pour'));
+    const T0 = performance.now(), DUR = 4600; let head = 0, last = T0;
+    while (performance.now() - T0 < DUR) {
+      const now = performance.now(), sec = ((now - T0) / DUR) * TOTAL, pouring = pouringAt(sec);
+      head = (head + ((now - last) / 1000) * (pouring ? 26 : 12)) % 60; last = now;
+      drawRing(ring, head, true); drawGraph(graph, sec);
+      const poured = POURS.filter(([, b]) => sec >= b).length;
+      q('.clk').textContent = clock(sec);
+      q('.st').textContent = pouring ? `● Pouring · ${clock(sec - POURS.find(([a, b]) => sec >= a && sec < b)![0])}` : sec < 10 ? 'Waiting' : `Waiting · ${clock(sec - (POURS.filter(([, b]) => sec >= b).pop()?.[1] ?? 0))} since pour`;
+      q('.trail').textContent = `${Math.round(gramsAt(sec))} / ${GOAL} g · ${poured} ${poured === 1 ? 'pour' : 'pours'}`;
+      q('.pour').textContent = pouring ? 'Stop pour' : 'Start pour';
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    drawRing(ring, 0, false); drawGraph(graph, TOTAL);
+    q('.clk').textContent = '3:10'; q('.st').textContent = 'Brew complete';
+    q('.s2 .ttl').textContent = 'Brew complete'; q('.s2 .act').textContent = 'Done'; scr[1].classList.add('fin');
+    await wait(1200); if (!alive()) return;
+    await press(q('.b-note'));
+
+    // 3 · New brew note: scroll to the rating, tap 6 of 7, write a note
+    show(2); await wait(900);
+    scr[2].classList.add('down'); await wait(1400);
+    const dots = [...el.querySelectorAll<HTMLElement>('.dots7 i')];
+    for (let i = 0; i < 6; i++) { dots[i].classList.add('on'); q('.rv').textContent = `${i + 1} / 7`; await wait(110); }
+    await wait(500);
+    const note = 'Bright and sweet, like black tea.';
+    for (const ch of note) { q('.typed').textContent += ch; await wait(38); }
+    await wait(700); if (!alive()) return;
+    await press(q('.b-save'));
+
+    // 4 · the share card
+    show(3); await wait(2600);
+    scr[3].classList.add('sent'); await wait(1600);
+  }, (el) => {
+    const s = el.querySelectorAll('.scr'); s[3].classList.add('on');
+    const g3 = el.querySelector<HTMLCanvasElement>('.g3'); if (g3) drawGraph(g3, TOTAL);
+  });
+</script>
