@@ -65,5 +65,17 @@
     "quote": "Users responded well to the new designs, and the client received a 15x increase in users. A communicative partner, Andrew responded quickly to client requests and provided frequent progress of the project. They went the extra mile throughout the workflow to impress the client.",
     "photo": "/media/people/1596606804430.webp",
     "project": "flutterflow"
+  },
+  {
+    "name": "Greg Laninger",
+    "role": "Owner",
+    "company": "Steader",
+    "year": 2024,
+    "headline": "The quality of the UI stands out, with a focus on delivering a great UX.",
+    "quote": "Excellent use of responsive design for mobile, tablet and desktop UI. Kaleo Design delivered a complete, production-ready design system that enabled the development team to build the entire MVP while establishing a scalable foundation for future growth. Timelines were reasonable and communication was clear and friendly.",
+    "photo": "",
+    "project": "steader",
+    "image": "/media/steader/steader_app_2.webp",
+    "note": "Review received while at Kaleo Design · via Clutch"
   }
 ]

@@ -99,7 +99,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
           </blockquote>
           <figcaption>
             {t.photo ? <img src={t.photo} alt="" width="40" height="40" loading="lazy" /> : <span class="t-ph">{t.name[0]}</span>}
-            <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span></div>
+            <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span>{'note' in t && t.note && <span class="faint t-note">{t.note}</span>}</div>
           </figcaption>
         </figure>
       ))}
@@ -164,6 +164,7 @@ const selected = past.filter((p) => !moreIds.includes(p.id)).slice(0, 4);
   .t-ph { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; }
   figcaption div { display: grid; line-height: 1.35; }
   figcaption span { font-size: 13px; }
+  .t-note { font-size: 12px; font-style: italic; }
   .more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
   @media (max-width: 960px) {

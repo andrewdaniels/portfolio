@@ -9,10 +9,11 @@ import { getProjects } from '../lib/content';
  * Testimonials live in src/data/testimonials.json.
  * Add `"project": "<case-study file name>"` to tie one to a case study: it becomes a wide
  * bento tile with that project's cover mock-up beside the quote. Add `"image"` to pick a different shot.
+ * Add `"note"` for a small line under the name, e.g. where the review came from.
  * Testimonials without a case study become equal-size quote tiles; shorter quotes get larger type
  * so every tile reads as full.
  */
-type T = (typeof testimonials)[number] & { project?: string; image?: string };
+type T = (typeof testimonials)[number] & { project?: string; image?: string; note?: string };
 const projects = await getProjects();
 const all = (testimonials as T[]).map((t) => {
   const p = t.project ? projects.find((x) => x.id === t.project) : undefined;
@@ -31,7 +32,7 @@ const quotes = all.filter((t) => !t.case);
 
 // Bento rows: each wide case-study tile pairs with one quote tile, alternating sides.
 // When quotes run out, one pair gets a "work with me" tile instead. Leftover quotes fill rows of three.
-type Tile = { kind: 'case' | 'quote'; t: Item } | { kind: 'cta' };
+type Tile = { kind: 'case' | 'quote'; t: Item; full?: boolean } | { kind: 'cta' };
 const tiles: Tile[] = [];
 let q = 0;
 let ctaUsed = false;
@@ -39,6 +40,7 @@ cases.forEach((c, i) => {
   const pair: Tile[] = [{ kind: 'case', t: c }];
   if (q < quotes.length) pair.push({ kind: 'quote', t: quotes[q++] });
   else if (!ctaUsed) { pair.push({ kind: 'cta' }); ctaUsed = true; }
+  if (pair.length === 1) (pair[0] as { full?: boolean }).full = true;
   tiles.push(...(i % 2 ? pair.reverse() : pair));
 });
 while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
@@ -65,7 +67,7 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
         );
         const t = tile.t;
         return (
-          <figure class:list={['tile', tile.kind === 'case' ? 'case' : 'solo', `s-${t.size}`]}>
+          <figure class:list={['tile', tile.kind === 'case' ? 'case' : 'solo', tile.full && 'full', `s-${t.size}`]}>
             {t.case && (
               <a class="media" href={t.case.href} aria-label={`${t.case.title} case study`}>
                 <img src={t.case.image} alt={`${t.case.title} product mock-up`} loading="lazy" decoding="async" />
@@ -81,7 +83,7 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
               </blockquote>
               <figcaption>
                 {t.photo ? <img src={t.photo} alt="" width="40" height="40" loading="lazy" /> : <span class="ph">{t.name[0]}</span>}
-                <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span></div>
+                <div><strong>{t.name}</strong><span class="faint">{t.role}, {t.company} · {t.year}</span>{t.note && <span class="note">{t.note}</span>}</div>
               </figcaption>
             </div>
           </figure>
@@ -119,10 +121,10 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   .case { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 
   .media {
-    display: block; margin: 7px; border-radius: var(--radius-sm); overflow: hidden;
+    position: relative; display: block; margin: 7px; border-radius: var(--radius-sm); overflow: hidden;
     background: var(--surface-2); min-height: 260px;
   }
-  .media img { width: 100%; height: 100%; object-fit: cover; transition: transform .8s var(--ease); }
+  .media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .8s var(--ease); }
   .media:hover img { transform: scale(1.03); }
 
   .body { padding: 28px; display: flex; flex-direction: column; gap: 16px; height: 100%; }
@@ -152,6 +154,8 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   .ph { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; }
   figcaption div { display: grid; line-height: 1.35; }
   figcaption span { font-size: 13px; }
+  figcaption .note { font-size: 12px; font-style: italic; color: var(--faint); margin-top: 2px; }
+  .case.full { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 
   .cta { background: var(--text); color: var(--bg); border-color: var(--text); padding: 28px; justify-content: space-between; }
   .cta .eyebrow { color: color-mix(in oklab, var(--bg) 55%, transparent); }
@@ -166,7 +170,7 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   }
   @media (max-width: 700px) {
     .bento { grid-template-columns: 1fr; }
-    .case { grid-column: auto; grid-template-columns: 1fr; }
+    .case, .case.full { grid-column: auto; grid-template-columns: 1fr; }
     .media { aspect-ratio: 16 / 10; min-height: 0; }
     .case .body { padding: 8px 24px 24px; }
     .body { padding: 24px; }
