@@ -8,8 +8,8 @@ summary: "In mid-2019 RentCheck asked us at Kaleo Design to refine their existin
 overview: "Redesigning a property inspections app so tenants can finish an inspection faster, and landlords get complete, usable reports."
 outcome: "4.8 stars from 10.2k+ App Store reviews, and $3.6M raised"
 cover: "/media/rentcheck/rentcheck_hero.webp"
-thumbs: ["/media/rentcheck/rentcheck_screens.webp", "/media/rentcheck/rentcheck_flow.webp", "/media/rentcheck/rentcheck_setup.webp"]
-shots: ["/media/rentcheck/rentcheck_components.webp", "/media/rentcheck/rentcheck_14.webp", "/media/rentcheck/rentcheck_11.webp"]
+thumbs: ["/media/rentcheck/rentcheck_screens.webp", "/media/rentcheck/rentcheck_setup.webp", "/media/rentcheck/rentcheck_components.webp"]
+shots: ["/media/rentcheck/rentcheck_14.webp", "/media/rentcheck/rentcheck_11.webp"]
 stats:
   - { value: 10200, suffix: "+", label: "App Store reviews" }
   - { value: 50, suffix: "%", label: "fewer inspection screens" }
@@ -33,7 +33,7 @@ Documenting each room meant tapping through several screens just to add one phot
 
 That change alone cut the number of screens by about half. Small UI cues and context-aware prompts kept each step clear, so there were fewer abandoned inspections and more complete reports for property managers.
 
-![Camera and feedback in one step](/media/rentcheck/rentcheck_grid_3.webp)
+![Room progress, a combined photo and rating step, and the guided camera](/media/rentcheck/rentcheck_flow.webp)
 
 ## Step 2: Progress you can see
 
