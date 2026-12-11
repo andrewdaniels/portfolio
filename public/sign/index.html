@@ -13,6 +13,9 @@
 <body class="signing">
   <header class="top">
     <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Document signing</span>
+    <span class="spacer"></span>
+    <a class="btn ghost sm dl-top" id="dlTop" hidden download>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Download<span class="dl-long"> PDF</span></span></a>
   </header>
   <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
 
@@ -28,14 +31,72 @@ function error(msg) {
   app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' }, h('h1', {}, "Can't open this document"), h('p', { class: 'muted' }, msg))));
 }
 
+const svgEl = (d, cls) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('aria-hidden', 'true'); if (cls) el.setAttribute('class', cls); el.innerHTML = d; return el; };
+const longDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setDownload(signed) {
+  const a = $('#dlTop');
+  a.href = api('pdf') + '&download=1';
+  a.querySelector('.dl-long').textContent = signed ? ' signed PDF' : ' PDF';
+  a.hidden = false;
+}
+
+// Confirmation page: a document card with both signatures, a check that pops in, and a little confetti.
 function doneView(doc, emailed) {
-  app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' },
-    h('div', { class: 'tick' }, '✓'),
-    h('h1', {}, 'Signed'),
-    h('p', { class: 'muted' }, `${doc.title} is fully signed.`,
-      emailed === false ? ' The email copy could not be sent, so please download it below.' : ` A copy has been emailed to ${doc.signer.email} and ${doc.sender.name}.`),
-    h('a', { class: 'btn', href: api('pdf') + '&download=1' }, 'Download signed PDF'),
-    h('p', { class: 'small', style: 'margin-top:12px' }, h('a', { href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser')))));
+  document.body.classList.add('is-done');
+  setDownload(true);
+  const s = doc.signed || {
+    sender: { name: doc.sender.name, at: doc.completedAt }, signer: { name: doc.signer.name, at: doc.completedAt },
+  };
+  const sigCol = (role, p) => h('div', { class: 'sig-col' },
+    h('span', { class: 'sig-role' }, role),
+    h('div', { class: 'sig-ink' }, p.signature ? h('img', { src: p.signature, alt: `${p.name}'s signature` }) : h('span', { class: 'sig-typed' }, p.name)),
+    h('strong', {}, p.name),
+    h('span', { class: 'sig-date' }, `Signed ${longDate(p.at)}`));
+
+  const seal = h('div', { class: 'seal' }, svgEl('<path d="M6 12.5l4 4 8-9"/>'));
+  const paper = h('article', { class: 'paper' },
+    seal,
+    h('p', { class: 'eyebrow' }, 'Fully signed'),
+    h('h1', { class: 'paper-title' }, doc.title),
+    h('p', { class: 'parties' }, 'Between ', h('strong', {}, 'Andrew Daniels Design'), ' and ', h('strong', {}, s.signer.name)),
+    h('div', { class: 'lines', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
+    h('div', { class: 'sig-grid' }, sigCol('Designer', s.sender), sigCol('Client', s.signer)),
+    h('p', { class: 'paper-foot' }, `Completed ${longDate(doc.completedAt)}`, s.id ? ` · Document ID ${s.id}` : ''));
+
+  const note = emailed === false
+    ? 'The email copy could not be sent, so please download it here.'
+    : `A copy has been emailed to ${doc.signer.email} and ${doc.sender.name}.`;
+  const view = h('div', { class: 'success' + (reduceMotion ? ' still' : '') },
+    paper,
+    h('div', { class: 'success-actions' },
+      h('a', { class: 'btn dl-btn', href: api('pdf') + '&download=1', download: '' },
+        svgEl('<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/>'), 'Download signed copy'),
+      h('a', { class: 'open-link', href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser'),
+      h('p', { class: 'muted' }, note)));
+  app.replaceChildren(view);
+  if (!reduceMotion) setTimeout(() => confetti(seal, view), 620);
+}
+
+function confetti(from, layer) {
+  const colors = ['#101416', '#d45509', '#2563eb', '#14804a', '#f2b705', '#e3e8ec'];
+  const box = layer.getBoundingClientRect(), o = from.getBoundingClientRect();
+  const x0 = o.left - box.left + o.width / 2, y0 = o.top - box.top + o.height / 2;
+  for (let i = 0; i < 42; i++) {
+    const bit = h('i', { class: 'confetti' });
+    const w = 5 + Math.random() * 5;
+    Object.assign(bit.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: (Math.random() < .5 ? w : w * 0.45) + 'px',
+      background: colors[i % colors.length], borderRadius: Math.random() < .35 ? '50%' : '2px' });
+    layer.append(bit);
+    const a = (-90 + (Math.random() - .5) * 200) * Math.PI / 180, dist = 70 + Math.random() * 120;
+    const dx = Math.cos(a) * dist, dy = Math.sin(a) * dist, spin = (Math.random() - .5) * 720;
+    bit.animate([
+      { transform: 'translate(-50%,-50%) rotate(0) scale(.6)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: .45 },
+      { transform: `translate(calc(-50% + ${dx * 1.25}px), calc(-50% + ${dy + 140}px)) rotate(${spin}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' }).finished.then(() => bit.remove());
+  }
 }
 
 async function main() {
@@ -45,6 +106,7 @@ async function main() {
   if (!res.ok) return error(doc.error || 'Something went wrong.');
   document.title = `Sign: ${doc.title} · Andrew Daniels Design`;
   if (doc.status === 'completed') return doneView(doc);
+  setDownload(false);
   if (doc.status === 'draft') return error(`${doc.sender.name} hasn't finished preparing this document yet. Please check back soon.`);
 
   const values = {};
@@ -71,7 +133,8 @@ async function main() {
       h('h1', {}, doc.title),
       h('p', { class: 'muted' }, `From ${doc.sender.name} for ${doc.signer.name}`),
       doc.message ? h('p', { style: 'white-space:pre-wrap;border-left:3px solid var(--line);padding-left:12px;font-size:14px' }, doc.message) : null,
-      h('p', { class: 'small', style: 'margin:0' }, 'Read the whole document, adopt your signature, then agree and sign.')),
+      h('p', { class: 'small', style: 'margin:0' }, 'Read the whole document, adopt your signature, then agree and sign.'),
+      h('a', { class: 'inline-dl', href: api('pdf') + '&download=1', download: '' }, 'Download a copy (PDF)')),
     h('div', { class: 'card' },
       h('h2', {}, '1. Adopt your signature'),
       h('label', { class: 'f' }, 'Full legal name', nameIn),
@@ -188,7 +251,8 @@ async function main() {
       if (!res.ok) throw new Error(out.error || 'Signing failed.');
       window.scrollTo(0, 0);
       scrim.remove();
-      doneView(doc, out.emailed);
+      const fresh = await fetch(api('doc') + '&preview=1').then((r) => r.json()).catch(() => null);
+      doneView(fresh?.status === 'completed' ? fresh : { ...doc, completedAt: new Date().toISOString() }, out.emailed);
     } catch (e) {
       status.replaceChildren(h('div', { class: 'msg err' }, e.message));
       signBtn.textContent = 'Sign document';
