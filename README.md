@@ -43,3 +43,16 @@ A small signing tool lives at `/sign/admin` (Andrew only, password-protected). U
 - Env vars (Netlify → Project configuration → Environment variables, scope Functions): `ESIGN_ADMIN_PASSWORD` (12+ characters), `ESIGN_SENDER_EMAIL` (your address), `RESEND_API_KEY`. Optional: `ESIGN_FROM_EMAIL` (default `Andrew Daniels Design <sign@mail.uncomn.co>`; must be on a domain verified in Resend) and `ESIGN_SENDER_NAME`.
 - Blue fields are yours: they're stamped with your signature, name or date before the link goes out. Orange fields are the signer's.
 - Audit trail: SHA-256 of the uploaded and sent PDFs, IP and browser for each view, consent and signature, and the signer's identity via the emailed link. The final file's SHA-256 is in the completion email.
+
+## Proposals
+
+Proposals are written from chat and posted to `POST /api/proposals/save` (admin password as a Bearer token) as JSON:
+`title`, `subtitle`, `client {name, email, company, title, legalName, entity, address}`, `intro`, `sections [{id, heading, body}]`, `timeline [{phase, duration, detail}]`,
+`pricing {currency, items [{item, detail, amount}], terms}`, `validUntil` (YYYY-MM-DD),
+`agreement {revisions, hourlyRate, outOfScope, clientInputs, specificTerms}`. Body text supports paragraphs, `- ` bullets and `**bold**`.
+
+- `POST /api/proposals/send {id}` emails the client their private link (`/proposal/?p=…&t=…`).
+- `GET /api/proposals/agreement?id=` previews that PDF before the client accepts.
+- Clients comment on any section; Andrew gets an email and replies from the same page with `&admin=1`.
+- Accepting builds one PDF: the Master Services Agreement (`netlify/lib/msa.mjs`) filled in with the client's details and the
+  acceptance date, then the proposal as Exhibit A (Statement of Work), with one signature block. It creates a signing document that waits for Andrew's countersignature in `/sign/admin/`.

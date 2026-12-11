@@ -4,22 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Signing · Andrew Daniels Design</title>
+  <title>Dashboard · Andrew Daniels Design</title>
   <link rel="icon" type="image/png" href="/sign/favicon-64.png">
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
 <body class="admin">
   <header class="top">
-    <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Signing admin</span>
+    <a class="brand" href="/sign/admin/" aria-label="Dashboard"><img class="avatar" src="/sign/icon-256.png" alt=""><span class="hide-sm">Andrew Daniels Design</span></a><span class="sub">Dashboard</span>
     <span class="spacer"></span>
-    <button class="btn ghost sm" id="newBtn" hidden>New<span class="hide-sm"> document</span></button>
+    <a class="btn ghost sm" id="newPropBtn" href="#proposal/new" hidden>New<span class="hide-sm"> proposal</span></a>
+    <button class="btn ghost sm" id="newBtn" hidden><span class="hide-sm">New </span>Document</button>
     <button class="btn ghost sm" id="outBtn" hidden>Lock</button>
   </header>
   <main class="wrap" id="app"></main>
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
+import { initProposals, proposalEditor, proposalDetail, proposalsTable } from '/sign/admin/proposals.js';
 
 const app = $('#app');
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -33,18 +35,31 @@ const api = async (path, opts = {}) => {
 const copy = (text, btn) => navigator.clipboard.writeText(text).then(() => { const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = o), 1200); });
 const signLink = (doc) => `${location.origin}/sign/?d=${doc.id}&t=${doc.token}`;
 
-$('#newBtn').onclick = () => editor();
+$('#newBtn').onclick = () => { history.replaceState(null, '', location.pathname); editor(); };
+initProposals({ app, copy, pw: () => pw, home, countersign });
+
+// Hash routes: #proposal/new, #proposal/<id>, #proposal/<id>/edit. Anything else is the dashboard.
+function route() {
+  if (!pw) return lock();
+  $('#newBtn').hidden = $('#outBtn').hidden = $('#newPropBtn').hidden = false;
+  window.scrollTo(0, 0);
+  const m = /^#proposal\/(new|[a-f0-9]{18})(\/edit)?$/.exec(location.hash);
+  if (!m) return home();
+  if (m[1] === 'new') return proposalEditor();
+  return m[2] ? proposalEditor(m[1]) : proposalDetail(m[1]);
+}
+addEventListener('hashchange', route);
 $('#outBtn').onclick = () => lock();
 
 function lock() {
   pw = ''; sessionStorage.removeItem('esign-pw');
-  $('#newBtn').hidden = $('#outBtn').hidden = true;
+  $('#newBtn').hidden = $('#outBtn').hidden = $('#newPropBtn').hidden = true;
   const input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
   const msg = h('div');
   const form = h('form', { class: 'card', style: 'max-width:360px;width:100%', onsubmit: async (e) => {
     e.preventDefault();
     pw = input.value;
-    try { await api('list'); sessionStorage.setItem('esign-pw', pw); home(); }
+    try { await api('list'); sessionStorage.setItem('esign-pw', pw); route(); }
     catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); pw = ''; }
   } }, h('img', { src: '/sign/icon-256.png', alt: '', style: 'width:48px;height:48px;border-radius:12px;margin-bottom:12px' }), h('h1', {}, 'Andrew Daniels Design'), h('p', { class: 'muted' }, 'Signing admin. Only Andrew can send documents.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Unlock'), msg);
   app.replaceChildren(h('div', { class: 'center' }, form));
@@ -52,7 +67,6 @@ function lock() {
 }
 
 async function home() {
-  $('#newBtn').hidden = $('#outBtn').hidden = false;
   app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let docs;
   try { docs = await api('list'); } catch (e) { return; }
@@ -83,8 +97,9 @@ async function home() {
       h('td', {}, h('span', { class: `pill ${doc.status}` }, doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet')),
       h('td', {}, actions));
   });
-  app.replaceChildren(h('div', { class: 'card' },
-    h('h1', { style: 'margin-bottom:16px' }, 'Documents'),
+  const ptable = await proposalsTable();
+  app.replaceChildren(ptable, h('div', { class: 'card', style: 'margin-top:16px' },
+    h('h1', { style: 'margin-bottom:16px' }, 'Signing documents'),
     docs.length ? h('table', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Signer'), h('th', {}, 'Status'), h('th', {})), rows)
       : h('p', { class: 'muted' }, 'Nothing sent yet. Click "New document" to upload a PDF.')));
 }
@@ -261,7 +276,7 @@ function editor() {
   }
 }
 
-pw ? home() : lock();
+route();
 </script>
 </body>
 </html>
