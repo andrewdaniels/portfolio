@@ -15,13 +15,26 @@ const papi = async (path, opts = {}) => {
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
+/** Opens the MSA + SOW this proposal would produce, as a PDF in a new tab. */
+async function previewAgreement(id, btn) {
+  const win = window.open('about:blank', '_blank');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/proposals/agreement?id=${id}`, { headers: { Authorization: `Bearer ${ctx.pw()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
+    const url = URL.createObjectURL(await res.blob());
+    if (win) win.location = url; else location.href = url;
+  } catch (e) { win?.close(); alert(e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
 const back = () => h('a', { class: 'back', href: '#' }, '← Dashboard');
 
 // ---------- Editor ----------
 export async function proposalEditor(id) {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let p = { title: '', subtitle: '', client: {}, intro: '', sections: [{ id: 's1', heading: 'Goals', body: '' }, { id: 's2', heading: 'Scope of work', body: '' }],
-    timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due at signing, 50% on handoff. Invoices are due within 15 days.' }, validUntil: '' };
+    timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' }, validUntil: '',
+    agreement: { revisions: 2, hourlyRate: 150, outOfScope: 'Front-end or back-end development, copywriting, brand identity or logo work, and ongoing support after handoff.', clientInputs: '', specificTerms: '' } };
   if (id) { try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); } }
 
   const input = (value, attrs = {}) => h('input', { type: 'text', value: value ?? '', ...attrs });
@@ -32,7 +45,17 @@ export async function proposalEditor(id) {
   const subtitle = input(p.subtitle, { placeholder: 'One line on what this is' });
   const cName = input(p.client.name, { autocomplete: 'off', placeholder: 'Rob Rask' });
   const cEmail = input(p.client.email, { type: 'email', autocomplete: 'off', placeholder: 'rob@company.com' });
-  const cCompany = input(p.client.company, { placeholder: 'Company LLC' });
+  const cCompany = input(p.client.company, { placeholder: 'Company' });
+  const cTitle = input(p.client.title, { placeholder: 'Founder' });
+  const cLegal = input(p.client.legalName, { placeholder: 'Company LLC' });
+  const cEntity = input(p.client.entity, { placeholder: 'a Texas limited liability company' });
+  const cAddress = input(p.client.address, { placeholder: 'Street, City, State ZIP' });
+  const ag = p.agreement || {};
+  const aRev = input(ag.revisions ?? 2, { type: 'number', min: 0, max: 10, inputmode: 'numeric' });
+  const aRate = input(ag.hourlyRate ?? 150, { type: 'number', min: 1, inputmode: 'numeric' });
+  const aOut = area(ag.outOfScope, 2, { placeholder: 'Development, copywriting, ongoing support…' });
+  const aInputs = area(ag.clientInputs, 2, { placeholder: 'Brand assets, product access, availability for a kickoff call and timely feedback.' });
+  const aTerms = area(ag.specificTerms, 2, { placeholder: 'Optional. Anything that overrides the MSA for this project only, stated expressly.' });
   const intro = area(p.intro, 4, { placeholder: 'The opportunity, in a short paragraph or two.' });
   const valid = h('input', { type: 'date', value: p.validUntil || '' });
   const terms = area(p.pricing.terms, 2);
@@ -67,7 +90,8 @@ export async function proposalEditor(id) {
 
   const collect = () => ({
     title: title.value, subtitle: subtitle.value, intro: intro.value, validUntil: valid.value,
-    client: { name: cName.value, email: cEmail.value, company: cCompany.value },
+    client: { name: cName.value, email: cEmail.value, company: cCompany.value, title: cTitle.value, legalName: cLegal.value, entity: cEntity.value, address: cAddress.value },
+    agreement: { revisions: aRev.value, hourlyRate: aRate.value, outOfScope: aOut.value, clientInputs: aInputs.value, specificTerms: aTerms.value },
     sections: [...sections.wrap.children].map((r) => ({ id: r.dataset.id, heading: r.querySelector('.r-heading').value, body: r.querySelector('.r-body').value })),
     timeline: [...timeline.wrap.children].map((r) => { const [a, b, c] = r.querySelectorAll('input'); return { phase: a.value, duration: b.value, detail: c.value }; }),
     pricing: { currency: 'USD', terms: terms.value,
@@ -102,7 +126,11 @@ export async function proposalEditor(id) {
     h('h1', {}, id ? 'Edit proposal' : 'New proposal'),
     p.status === 'sent' ? h('p', { class: 'muted' }, 'This proposal has been sent. Saving logs your changes in its activity, so the client can see what changed.') : null,
     h('div', { class: 'card' }, h('h2', {}, 'Client'),
-      h('div', { class: 'grid3' }, field('Name', cName), field('Email', cEmail), field('Company', cCompany))),
+      h('div', { class: 'grid3' }, field('Name', cName), field('Email', cEmail), field('Company', cCompany)),
+      h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
+        h('summary', {}, 'Details for the agreement'),
+        h('p', { class: 'small', style: 'margin:4px 0 10px' }, 'Filled into the MSA and the signature block. Leave blank to use the company name.'),
+        h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
     h('div', { class: 'card' }, h('h2', {}, 'Proposal'),
       field('Title', title), field('Summary', subtitle, 'Shown under the title.'), field('Overview', intro), field('Valid until', valid)),
     h('div', { class: 'card' }, h('h2', {}, 'Sections'), sections.el),
@@ -111,6 +139,10 @@ export async function proposalEditor(id) {
       h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
       h('p', { class: 'p-total' }, 'Total ', totalEl),
       field('Payment terms', terms)),
+    h('div', { class: 'card' }, h('h2', {}, 'Agreement'),
+      h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
+      h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
+      field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms)),
     h('div', { class: 'p-actions' }, status, saveBtn, previewBtn, sendBtn)));
   (id ? title : cName).focus();
 }
@@ -134,6 +166,7 @@ export async function proposalDetail(id) {
       catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); e.target.disabled = false; }
     } }, p.sentAt ? 'Resend' : 'Send to client') : null,
     h('button', { class: 'btn ghost', type: 'button', onclick: (e) => ctx.copy(p.url, e.target) }, 'Copy client link'),
+    p.status !== 'accepted' ? h('button', { class: 'btn ghost', type: 'button', onclick: (e) => previewAgreement(id, e.target) }, 'Preview agreement') : null,
     h('button', { class: 'btn ghost', type: 'button', title: 'Delete', onclick: async () => {
       if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
       await papi('delete', { method: 'POST', body: JSON.stringify({ id }) }); location.hash = '';

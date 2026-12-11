@@ -43,7 +43,7 @@ p { margin: 0 0 12px; line-height: 1.5; }
 .small { font-size: 12px; color: var(--faint); }
 
 label.f { display: grid; gap: 6px; font-size: 13px; font-weight: 500; margin-bottom: 12px; }
-input[type=text], input[type=email], input[type=password], textarea {
+input[type=text], input[type=email], input[type=password], input[type=number], textarea {
   width: 100%; border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: #fff; outline: none;
 }
 input:focus, textarea:focus { border-color: var(--ink); }
@@ -302,6 +302,11 @@ table.clickable tr:not(:first-child):hover td { background: #f8fafb; }
 .p-edit > .card, .p-detail .card { margin-bottom: 16px; }
 .p-edit .card h2, .p-detail .card h2 { font-size: 16px; margin-bottom: 14px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start; }
+.grid2 label.f { align-content: start; }
+details.more { margin-top: 4px; }
+details.more summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--soft); padding: 4px 0; }
+details.more summary:hover { color: var(--ink); }
 .rows { display: grid; gap: 10px; margin-bottom: 10px; }
 .row-block { position: relative; display: grid; gap: 8px; padding: 12px 44px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfd; }
 .row-block .r-heading { font-weight: 600; }
@@ -346,7 +351,7 @@ input[type=date] { width: 100%; border: 1px solid var(--line); border-radius: va
 .act-detail { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--soft); }
 .act-item time { display: block; margin-top: 2px; font-size: 12px; color: var(--faint); }
 @media (max-width: 760px) {
-  .grid3, .p-cols { grid-template-columns: 1fr; }
+  .grid3, .grid2, .p-cols { grid-template-columns: 1fr; }
   .t-row, .p-row { grid-template-columns: 1fr 1fr; }
   .t-row > :nth-child(3), .p-row > :nth-child(2) { grid-column: 1 / -1; }
   .p-row > :nth-child(3) { grid-column: 2; grid-row: 1; }

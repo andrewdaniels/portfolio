@@ -47,10 +47,12 @@ A small signing tool lives at `/sign/admin` (Andrew only, password-protected). U
 ## Proposals
 
 Proposals are written from chat and posted to `POST /api/proposals/save` (admin password as a Bearer token) as JSON:
-`title`, `subtitle`, `client {name, email, company}`, `intro`, `sections [{id, heading, body}]`, `timeline [{phase, duration, detail}]`,
-`pricing {currency, items [{item, detail, amount}], terms}`, `validUntil` (YYYY-MM-DD). Body text supports paragraphs, `- ` bullets and `**bold**`.
+`title`, `subtitle`, `client {name, email, company, title, legalName, entity, address}`, `intro`, `sections [{id, heading, body}]`, `timeline [{phase, duration, detail}]`,
+`pricing {currency, items [{item, detail, amount}], terms}`, `validUntil` (YYYY-MM-DD),
+`agreement {revisions, hourlyRate, outOfScope, clientInputs, specificTerms}`. Body text supports paragraphs, `- ` bullets and `**bold**`.
 
 - `POST /api/proposals/send {id}` emails the client their private link (`/proposal/?p=…&t=…`).
+- `GET /api/proposals/agreement?id=` previews that PDF before the client accepts.
 - Clients comment on any section; Andrew gets an email and replies from the same page with `&admin=1`.
-- Accepting builds the Statement of Work from the proposal, appends it to the MSA template (`POST /api/proposals/msa`, multipart `pdf`),
-  and creates a signing document that waits for Andrew's countersignature in `/sign/admin/`.
+- Accepting builds one PDF: the Master Services Agreement (`netlify/lib/msa.mjs`) filled in with the client's details and the
+  acceptance date, then the proposal as Exhibit A (Statement of Work), with one signature block. It creates a signing document that waits for Andrew's countersignature in `/sign/admin/`.

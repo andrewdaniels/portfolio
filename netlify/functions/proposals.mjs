@@ -42,7 +42,19 @@ const isEmail = (s) => /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(s || '');
 // ---------- shape ----------
 const str = (s, n) => String(s ?? '').trim().slice(0, n);
 function clean(d) {
-  const client = { name: str(d.client?.name, 120), email: str(d.client?.email, 200).toLowerCase(), company: str(d.client?.company, 160) };
+  const c = d.client || {}, a = d.agreement || {};
+  const client = {
+    name: str(c.name, 120), email: str(c.email, 200).toLowerCase(), company: str(c.company, 160),
+    title: str(c.title, 120), legalName: str(c.legalName, 200), entity: str(c.entity, 200), address: str(c.address, 300),
+  };
+  const whole = (v, min, max, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= min && n <= max ? n : dflt; };
+  const agreement = {
+    revisions: whole(a.revisions, 0, 10, 2),
+    hourlyRate: whole(a.hourlyRate, 1, 10000, 150),
+    outOfScope: str(a.outOfScope, 2000),
+    clientInputs: str(a.clientInputs, 2000),
+    specificTerms: str(a.specificTerms, 6000),
+  };
   const p = {
     title: str(d.title, 160),
     subtitle: str(d.subtitle, 300),
@@ -60,6 +72,7 @@ function clean(d) {
       terms: str(d.pricing?.terms, 4000),
     },
     validUntil: /^\d{4}-\d{2}-\d{2}$/.test(d.validUntil || '') ? d.validUntil : '',
+    agreement,
   };
   if (!p.title) throw new Error('Add a title.');
   if (!client.name) throw new Error("Add the client's name.");
@@ -86,12 +99,13 @@ function diff(a, b) {
   if (a.pricing.terms !== b.pricing.terms) out.push('Updated payment terms');
   if (a.validUntil !== b.validUntil && b.validUntil) out.push(`Valid until ${fmtDate(b.validUntil + 'T12:00:00Z')}`);
   if (!same(a.client, b.client)) out.push('Updated client details');
+  if (!same(a.agreement || {}, b.agreement || {})) out.push('Updated agreement terms');
   return out;
 }
 
 const publicView = (p) => ({
   id: p.id, status: p.status, title: p.title, subtitle: p.subtitle, client: p.client, intro: p.intro,
-  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil,
+  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement,
   createdAt: p.createdAt, sentAt: p.sentAt, acceptedAt: p.acceptedAt, acceptedBy: p.acceptedBy,
   sender: { name: p.sender.name }, comments: p.comments,
 });
@@ -184,8 +198,7 @@ async function accept(req, context) {
   if (!name || b.agree !== true) return fail('Type your name and confirm to accept.');
 
   const now = new Date().toISOString();
-  const msa = await store().get('msa-template.pdf', { type: 'arrayBuffer' });
-  const { bytes, fields } = await buildSow({ proposal: p, msaBytes: msa ? new Uint8Array(msa) : null, acceptedAt: now });
+  const { bytes, fields } = await buildSow({ proposal: p, acceptedAt: now });
   const doc = await createSignDoc({
     store: esignStore(), pdfBytes: bytes,
     title: `${p.title} - MSA + SOW`.slice(0, 200),
@@ -290,15 +303,12 @@ async function remove(req) {
   return json({ ok: true });
 }
 
-async function uploadMsa(req) {
-  const form = await req.formData();
-  const file = form.get('pdf');
-  if (!file || typeof file === 'string') return fail('Attach the MSA as a PDF.');
-  if (file.size > 5 * 1024 * 1024) return fail('PDF must be under 5 MB.');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') return fail("That file isn't a PDF.");
-  await store().set('msa-template.pdf', bytes);
-  return json({ ok: true });
+/** Owner preview of the MSA + SOW this proposal would produce if accepted today. */
+async function previewAgreement(q) {
+  const p = await store().get(`${q.get('id')}.json`, { type: 'json' });
+  if (!p) return fail('Not found.', 404);
+  const { bytes } = await buildSow({ proposal: p, acceptedAt: p.acceptedAt || new Date().toISOString() });
+  return new Response(bytes, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="agreement-preview.pdf"', 'Cache-Control': 'no-store' } });
 }
 
 export default async (req, context) => {
@@ -317,7 +327,7 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'save') return await upsert(req, context);
     if (req.method === 'POST' && route === 'send') return await send(req);
     if (req.method === 'POST' && route === 'delete') return await remove(req);
-    if (req.method === 'POST' && route === 'msa') return await uploadMsa(req);
+    if (req.method === 'GET' && route === 'agreement') return await previewAgreement(url.searchParams);
     return fail('Not found.', 404);
   } catch (e) {
     console.error(e);
