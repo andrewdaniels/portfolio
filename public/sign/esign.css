@@ -576,7 +576,8 @@ body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
 .focus-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .focus-head { margin: 8px 0 18px; }
 .focus-head h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 4px; }
-.doc-pages { display: grid; gap: 16px; max-width: 900px; }
+.focus-main { width: 100%; max-width: 1100px; justify-self: center; }
+.doc-pages { display: grid; gap: 16px; }
 .focus-side { position: sticky; top: 72px; }
 .side-card { background: var(--bg); border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px var(--shadow-1), 0 16px 48px -28px var(--shadow-2); }
 .side-card h2 { font-size: 15px; margin: 0 0 12px; }
