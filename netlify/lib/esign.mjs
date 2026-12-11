@@ -159,3 +159,28 @@ export function emailShell(body, origin = 'https://andrewdaniels.design') {
 
 export const button = (href, label) =>
   `<p style="margin:24px 0"><a href="${esc(href)}" style="background:#101416;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600">${esc(label)}</a></p>`;
+
+/** Like winAnsi, without the length cap (for long document text). */
+export const winAnsiText = (s) =>
+  String(s ?? '')
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/•/g, '-')
+    .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '');
+
+/**
+ * Creates a signing document from generated PDF bytes and returns its meta.
+ * With sender signature fields it starts as a draft, waiting for Andrew's countersignature
+ * in the signing admin, which then emails the signer.
+ */
+export async function createSignDoc({ store, pdfBytes, title, signer, sender, message = '', fields, event }) {
+  const now = new Date().toISOString();
+  const meta = {
+    id: newId(), token: newToken(), title, signer, sender, message, fields,
+    status: fields.some((f) => f.role === 'sender' && f.type === 'signature') ? 'draft' : 'sent',
+    createdAt: now, originalHash: sha256(pdfBytes), sentHash: sha256(pdfBytes),
+    events: [{ at: now, ...event }],
+  };
+  await store.set(`${meta.id}/original.pdf`, pdfBytes);
+  await store.set(`${meta.id}/sent.pdf`, pdfBytes);
+  await store.setJSON(`${meta.id}/meta.json`, meta);
+  return meta;
+}
