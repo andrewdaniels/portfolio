@@ -100,11 +100,24 @@ p, li, td, h2, h3 { text-wrap: pretty; }
 .c-close { appearance: none; margin-left: auto; width: 28px; height: 28px; border-radius: 8px; border: 0; background: none; color: var(--soft); font-size: 20px; line-height: 1; cursor: pointer; }
 .c-close:hover { background: var(--surface); color: var(--ink); }
 .c-none { margin: 0 0 12px; font-size: 13px; color: var(--faint); }
-.comments { display: grid; gap: 10px; margin-bottom: 12px; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
-.comment { background: var(--surface); border-radius: 10px; padding: 10px 12px; }
+.threads { display: grid; gap: 10px; align-content: start; margin: 0 -4px 12px; padding: 0 4px; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.thread { background: var(--surface); border-radius: 12px; padding: 12px 12px 6px; }
+.comment { padding: 0; }
+.comment.reply { padding-top: 10px; }
+.replies { margin: 10px 0 0 10px; padding-left: 14px; border-left: 2px solid var(--line); }
+.replies .c-avatar { width: 20px; height: 20px; font-size: 9px; }
+.c-thread-foot { display: flex; margin-top: 4px; }
+.c-reply-btn { appearance: none; border: 0; background: none; padding: 6px 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--soft); cursor: pointer; }
+.c-reply-btn:hover { color: var(--ink); }
+.c-reply-slot:not(:empty) { padding: 4px 0 8px; }
+.c-reply-form textarea { min-height: 56px; }
+.c-reply-form .c-actions { margin-top: 8px; }
+.c-sec-no { color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.c-grab { display: none; }
 .c-head { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
 .c-avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 10px; font-weight: 700; flex: none; }
 .comment.sender .c-avatar { background: var(--ink); color: var(--on-ink); }
+.c-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .c-time { color: var(--faint); margin-left: auto; font-size: 12px; white-space: nowrap; }
 .comment p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .c-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); color: var(--ink); resize: vertical; min-height: 76px; outline: none; font: inherit; font-size: 14.5px; }
@@ -183,8 +196,13 @@ p, li, td, h2, h3 { text-wrap: pretty; }
   .layout { grid-template-columns: minmax(0, 860px); }
   .side { position: static; max-height: none; }
   .layout.owner .side { order: -1; }
-  .c-panel { position: fixed; z-index: 50; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(78dvh, 640px); }
-  @keyframes panelIn { from { opacity: 0; transform: translate(-50%, 12px); } }
+  /* Phones and tablets: a bottom sheet over the section being discussed */
+  .c-panel { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(640px, 100vw); max-height: 62dvh; border-radius: 20px 20px 0 0; padding: 8px 18px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px -12px rgba(8,10,12,.35); animation: sheetIn .26s cubic-bezier(.2,.8,.2,1); }
+  @keyframes sheetIn { from { transform: translateY(100%); } }
+  .c-grab { display: block; width: 36px; height: 4px; border-radius: 99px; background: var(--line-strong); margin: 0 auto 10px; }
+  .c-scrim { background: rgba(8,10,12,.14); }
+  html.c-sheet-open .part.c-active { box-shadow: inset 3px 0 0 #2563eb; }
+  html.c-sheet-open .doc { margin-bottom: 62dvh; }
 }
 @media (max-width: 760px) {
   .layout { padding: 0 8px 40px; gap: 8px; }

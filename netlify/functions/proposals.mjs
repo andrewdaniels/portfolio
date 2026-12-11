@@ -143,7 +143,7 @@ async function activity(p, admin) {
     const kind = e.kind || KIND[e.label] || (e.label.startsWith('Emailed') ? 'sent' : e.label.startsWith('Accepted') ? 'accepted' : e.label === 'Viewed' ? 'viewed' : 'other');
     return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: e.detail };
   });
-  for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} commented on ${sectionName(p, c.section)}` });
+  for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} ${c.parent ? 'replied on' : 'commented on'} ${sectionName(p, c.section)}` });
   if (p.signDocId) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d?.emailedAt) items.push({ at: d.emailedAt, kind: 'agreement', label: 'Agreement sent for signature', detail: 'MSA and Statement of Work' });
@@ -162,7 +162,10 @@ async function comment(req, context) {
   if (!text) return fail('Write a comment first.');
   const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro'].includes(b.section)
     ? b.section : 'general';
-  const c = { id: newId(), section, text, at: new Date().toISOString(), author: admin ? 'sender' : 'client', name: admin ? p.sender.name : p.client.name };
+  // A reply joins the thread of an existing comment in the same section (threads are one level deep).
+  const root = b.parent && p.comments.find((x) => x.id === b.parent && x.section === section);
+  const parent = root ? (root.parent || root.id) : undefined;
+  const c = { id: newId(), section, text, at: new Date().toISOString(), author: admin ? 'sender' : 'client', name: admin ? p.sender.name : p.client.name, ...(parent ? { parent } : {}) };
   p.comments.push(c);
   await save(p);
   const origin = new URL(req.url).origin;

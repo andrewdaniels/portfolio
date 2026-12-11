@@ -214,57 +214,95 @@ function closeComments() {
   const was = openSection;
   openSection = null;
   panelEl.hidden = true; scrimEl.hidden = true;
+  document.documentElement.classList.remove('c-sheet-open');
   document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
   for (const id of pins.keys()) drawPin(window.__p, id);
   if (was) pins.get(was)?.focus({ preventScroll: true });
 }
+const isSheet = () => matchMedia('(max-width: 1239px)').matches;
+
 function openComments(p, sectionId, focus) {
   window.__p = p;
+  const first = openSection !== sectionId;
   openSection = sectionId;
+  const sec = document.getElementById(`s-${sectionId}`);
   document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
-  document.getElementById(`s-${sectionId}`)?.classList.add('c-active');
+  sec?.classList.add('c-active');
   for (const id of pins.keys()) drawPin(p, id);
 
   const mine = p.comments.filter((c) => c.section === sectionId);
+  const threads = mine.filter((c) => !c.parent || !mine.some((r) => r.id === c.parent))
+    .map((root) => ({ root, replies: mine.filter((c) => c.parent === root.id) }));
   const other = admin ? p.client.name : p.sender.name;
-  const list = h('div', { class: 'comments' }, mine.map((c) => h('div', { class: `comment ${c.author}` },
-    h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, initials(c.name)),
-      h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
-    h('p', {}, c.text))));
-  const input = h('textarea', { rows: 3, placeholder: admin ? 'Reply…' : 'Add a comment or question…', 'aria-label': 'Your comment',
-    onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post.click(); } });
-  const err = h('p', { class: 'c-err' });
-  const post = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
-    const text = input.value.trim();
-    if (!text) return input.focus();
-    post.disabled = true;
+
+  // Posting: a new thread from the composer at the bottom, or a reply inside a thread.
+  const send = async (text, parent, btn, err) => {
+    if (!text) return false;
+    btn.disabled = true;
     const res = await fetch('/api/proposals/comment', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin && pw ? { Authorization: `Bearer ${pw}` } : {}) },
-      body: JSON.stringify({ p: P, t: T, section: sectionId, text }),
+      body: JSON.stringify({ p: P, t: T, section: sectionId, text, parent }),
     });
     const out = await res.json().catch(() => ({}));
-    post.disabled = false;
-    if (!res.ok) { err.textContent = out.error || 'Could not post.'; return; }
+    btn.disabled = false;
+    if (!res.ok) { err.textContent = out.error || 'Could not post.'; return false; }
     p.comments.push(out.comment);
-    p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} commented on ${partName(sectionId)}` }, ...(p.activity || [])];
+    p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} ${parent ? 'replied on' : 'commented on'} ${partName(sectionId)}` }, ...(p.activity || [])];
     drawActivity(p);
-    openComments(p, sectionId, true);
-  } }, admin ? 'Reply' : 'Comment');
+    reopen = parent || null;
+    openComments(p, sectionId, !parent);
+    return true;
+  };
+  const composer = (parent, placeholder, label, onCancel) => {
+    const input = h('textarea', { rows: parent ? 2 : 3, placeholder, 'aria-label': placeholder,
+      onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) btn.click(); } });
+    const err = h('p', { class: 'c-err' });
+    const btn = h('button', { class: 'btn sm', type: 'button', onclick: () => { const t = input.value.trim(); if (!t) return input.focus(); send(t, parent, btn, err); } }, label);
+    const form = h('div', { class: parent ? 'c-form c-reply-form' : 'c-form' }, input,
+      parent ? null : h('p', { class: 'c-note' }, `${other} will get an email with your comment.`),
+      h('div', { class: 'c-actions' }, err, h('button', { class: 'btn sm ghost', type: 'button', onclick: onCancel }, 'Cancel'), btn));
+    form.input = input;
+    return form;
+  };
+  const one = (c, reply) => h('div', { class: `comment ${c.author}${reply ? ' reply' : ''}` },
+    h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, initials(c.name)),
+      h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
+    h('p', {}, c.text));
 
+  const list = h('div', { class: 'threads' }, threads.map(({ root, replies }) => {
+    const slot = h('div', { class: 'c-reply-slot' });
+    const replyBtn = h('button', { class: 'c-reply-btn', type: 'button', onclick: () => {
+      replyBtn.hidden = true;
+      const f = composer(root.id, `Reply to ${root.name.split(' ')[0]}…`, 'Reply', () => { slot.replaceChildren(); replyBtn.hidden = false; });
+      slot.replaceChildren(f); f.input.focus();
+    } }, replies.length ? `Reply · ${replies.length} ${replies.length > 1 ? 'replies' : 'reply'}` : 'Reply');
+    const el = h('div', { class: 'thread', 'data-id': root.id }, one(root, false),
+      replies.length ? h('div', { class: 'replies' }, replies.map((r) => one(r, true))) : null,
+      h('div', { class: 'c-thread-foot' }, replyBtn), slot);
+    return el;
+  }));
+
+  const sectionNo = sec?.querySelector('.num')?.textContent;
+  const main = composer(undefined, threads.length ? 'Start a new comment…' : 'Add a comment or question…', 'Comment', () => closeComments());
   panelEl.replaceChildren(
+    h('div', { class: 'c-grab', 'aria-hidden': 'true' }),
     h('div', { class: 'c-panel-head' },
-      h('div', {}, h('h2', {}, 'Comments'), h('p', {}, partName(sectionId))),
+      h('div', {}, h('h2', {}, 'Comments'), h('p', {}, sectionNo ? h('span', { class: 'c-sec-no' }, sectionNo) : null, partName(sectionId))),
       h('button', { class: 'c-close', type: 'button', 'aria-label': 'Close comments', onclick: () => closeComments() }, '×')),
-    mine.length ? list : h('p', { class: 'c-none' }, 'No comments on this section yet.'),
-    h('div', { class: 'c-form' }, input,
-      h('p', { class: 'c-note' }, `${other} will get an email with your ${admin ? 'reply' : 'comment'}.`),
-      h('div', { class: 'c-actions' }, err,
-        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => closeComments() }, 'Cancel'), post)));
+    threads.length ? list : h('p', { class: 'c-none' }, 'No comments on this section yet.'),
+    main);
   panelEl.hidden = false;
-  scrimEl.hidden = !matchMedia('(max-width: 1239px)').matches;
-  list.scrollTop = list.scrollHeight;
-  if (focus) input.focus({ preventScroll: true });
+  scrimEl.hidden = !isSheet();
+  document.documentElement.classList.toggle('c-sheet-open', isSheet());
+  // On phones, bring the section being discussed to the top, above the sheet.
+  if (first && isSheet() && sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const target = reopen && list.querySelector(`[data-id="${reopen}"]`);
+  if (target) list.scrollTop = target.offsetTop + target.offsetHeight - list.clientHeight;
+  else list.scrollTop = list.scrollHeight;
+  reopen = null;
+  if (focus && !isSheet()) main.input.focus({ preventScroll: true });
 }
+let reopen = null;
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSection) closeComments(); });
 
 // ---- Accept ----
