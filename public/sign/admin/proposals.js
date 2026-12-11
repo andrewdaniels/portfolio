@@ -14,7 +14,7 @@ const papi = async (path, opts = {}) => {
 };
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
+export const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
 /** Opens the MSA + SOW this proposal would produce, as a PDF in a new tab. */
 async function previewAgreement(id, btn) {
   const win = window.open('about:blank', '_blank');
@@ -212,17 +212,5 @@ export async function proposalDetail(id) {
 }
 
 /** The dashboard's proposals table; each row opens its detail view. */
-export async function proposalsTable() {
-  let list = [];
-  try { list = await papi('list', { headers: {} }); } catch (e) { return h('div', { class: 'msg err' }, `Proposals: ${e.message}`); }
-  return h('div', { class: 'card' },
-    h('h2', { class: 'card-title' }, 'Proposals'),
-    list.length ? h('table', { class: 'clickable' }, h('tr', {}, h('th', {}, 'Proposal'), h('th', {}, 'Client'), h('th', {}, 'Status'), h('th', {})),
-      list.map((p) => h('tr', { onclick: () => (location.hash = `#proposal/${p.id}`) },
-        h('td', {}, h('a', { class: 'row-link', href: `#proposal/${p.id}` }, h('strong', {}, p.title)), h('div', { class: 'small' }, new Date(p.createdAt).toLocaleString())),
-        h('td', {}, p.client.company || p.client.name, h('div', { class: 'small' }, p.client.email)),
-        h('td', {}, h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
-          p.comments ? h('div', { class: 'small' }, `${p.comments} comment${p.comments > 1 ? 's' : ''}`) : null),
-        h('td', { class: 'go', 'aria-hidden': 'true' }, '›'))))
-      : h('p', { class: 'muted' }, 'No proposals yet. Use Create, then Proposal, or ask Claude to write one for you.'));
-}
+/** Proposal summaries for the dashboard list. */
+export const listProposals = () => papi('list', { headers: {} });

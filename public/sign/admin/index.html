@@ -33,7 +33,7 @@
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
-import { initProposals, proposalEditor, proposalDetail, proposalsTable } from '/sign/admin/proposals.js';
+import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel } from '/sign/admin/proposals.js';
 
 const app = $('#app');
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -96,20 +96,56 @@ function lock() {
 const chevron = () => h('td', { class: 'go', 'aria-hidden': 'true' }, '›');
 const docStatus = (doc) => doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet';
 
+let tab = 'all'; // dashboard filter: all | proposal | document
+
+/** Two angled sheets that hop every few seconds, a title, a line, and create buttons. */
+function emptyState(title, line, ...actions) {
+  const sheet = (cls) => h('div', { class: `es-sheet ${cls}` }, h('i'), h('i'), h('i', { class: 'short' }));
+  return h('div', { class: 'empty-state' },
+    h('div', { class: 'es-art', 'aria-hidden': 'true' }, sheet('back'), sheet('front'), h('div', { class: 'es-shadow' })),
+    h('h3', {}, title), h('p', {}, line),
+    h('div', { class: 'es-actions' }, actions.map(([label, href], i) => h('a', { class: `btn${i ? ' ghost' : ''}`, href }, label))));
+}
+
 async function home() {
   app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
-  let docs;
+  let docs, props = [], propErr = '';
   try { docs = await api('list'); } catch (e) { return; }
-  const rows = docs.map((doc) => h('tr', { onclick: () => (location.hash = `#doc/${doc.id}`) },
-    h('td', {}, h('a', { class: 'row-link', href: `#doc/${doc.id}` }, h('strong', {}, doc.title)), h('div', { class: 'small' }, new Date(doc.createdAt).toLocaleString())),
-    h('td', {}, doc.signer.name, h('div', { class: 'small' }, doc.signer.email)),
-    h('td', {}, h('span', { class: `pill ${doc.status}` }, docStatus(doc))),
-    chevron()));
-  const ptable = await proposalsTable();
-  app.replaceChildren(ptable, h('div', { class: 'card', style: 'margin-top:16px' },
-    h('h2', { class: 'card-title' }, 'Signing documents'),
-    docs.length ? h('table', { class: 'clickable' }, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Signer'), h('th', {}, 'Status'), h('th', {})), rows)
-      : h('p', { class: 'muted' }, 'Nothing sent yet. Use Create, then Document, to upload a PDF.')));
+  try { props = await listProposals(); } catch (e) { propErr = e.message; }
+  const items = [
+    ...props.map((p) => ({ type: 'proposal', href: `#proposal/${p.id}`, title: p.title, at: p.createdAt,
+      who: p.client.company || p.client.name, email: p.client.email,
+      pill: h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
+      extra: p.comments ? `${p.comments} comment${p.comments > 1 ? 's' : ''}` : '' })),
+    ...docs.map((d) => ({ type: 'document', href: `#doc/${d.id}`, title: d.title, at: d.createdAt,
+      who: d.signer.name, email: d.signer.email,
+      pill: h('span', { class: `pill ${d.status}` }, docStatus(d)), extra: '' })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const count = { all: items.length, proposal: props.length, document: docs.length };
+  const labels = { all: 'All', proposal: 'Proposals', document: 'Documents' };
+  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const body = h('div');
+  const render = () => {
+    tabs.replaceChildren(...Object.keys(labels).map((k) => h('button', { type: 'button', role: 'tab', class: `tab${tab === k ? ' on' : ''}`, 'aria-selected': String(tab === k),
+      onclick: () => { tab = k; render(); } }, labels[k], h('span', { class: 'count' }, String(count[k])))));
+    const rows = items.filter((it) => tab === 'all' || it.type === tab);
+    const empty = {
+      all: ['No documents or proposals yet', 'Create a proposal or upload a PDF to get started.', ['Create proposal', '#proposal/new'], ['Upload document', '#doc/new']],
+      proposal: ['No proposals yet', 'Write one here, or ask Claude to draft it for you.', ['Create proposal', '#proposal/new']],
+      document: ['No documents yet', 'Upload a PDF and place fields for someone to sign.', ['Upload document', '#doc/new']],
+    }[tab];
+    body.replaceChildren(rows.length ? h('table', { class: 'clickable' },
+      h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Type'), h('th', {}, 'Client'), h('th', {}, 'Status'), h('th', {})),
+      rows.map((it) => h('tr', { onclick: () => (location.hash = it.href) },
+        h('td', {}, h('a', { class: 'row-link', href: it.href }, h('strong', {}, it.title)), h('div', { class: 'small' }, new Date(it.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))),
+        h('td', {}, h('span', { class: `type type-${it.type}` }, it.type === 'proposal' ? 'Proposal' : 'Document')),
+        h('td', {}, it.who, h('div', { class: 'small' }, it.email)),
+        h('td', {}, it.pill, it.extra ? h('div', { class: 'small' }, it.extra) : null),
+        h('td', { class: 'go', 'aria-hidden': 'true' }, '›'))))
+      : emptyState(...empty));
+  };
+  render();
+  app.replaceChildren(h('div', { class: 'card' }, tabs, propErr ? h('div', { class: 'msg err' }, `Proposals: ${propErr}`) : null, body));
 }
 
 async function docDetail(id) {
