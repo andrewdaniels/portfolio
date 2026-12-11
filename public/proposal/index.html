@@ -13,7 +13,7 @@
 </head>
 <body>
   <header class="top">
-    <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</a>
+    <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt=""><span class="brand-name">Andrew Daniels Design</span></a>
     <span class="spacer"></span>
     <a class="btn ghost sm" id="jumpAccept" href="#accept" hidden>Accept proposal</a>
     <span class="theme-slot"></span>
@@ -107,11 +107,16 @@ function render(p) {
       h('span', { class: 'num' }, String(i + 1).padStart(2, '0')),
       h('h2', {}, part.heading)),
     h('div', { class: 'part-body' }, part.body()),
-    thread(p, part.id)));
+    commentPin(p, part.id)));
 
-  activityEl = h('aside', { class: 'activity', 'aria-label': 'Activity' });
+  activityEl = h('section', { class: 'activity', 'aria-label': 'Activity' });
   drawActivity(p);
-  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' }, h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)), activityEl));
+  panelEl = h('section', { class: 'c-panel', 'aria-label': 'Comments', hidden: true });
+  scrimEl = h('div', { class: 'c-scrim', hidden: true, onclick: () => closeComments() });
+  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' },
+    h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)),
+    h('aside', { class: 'side' }, activityEl, panelEl)), scrimEl);
+  if (openSection) openComments(p, openSection, false);
   noWidows();
   fitTitle();
 }
@@ -183,18 +188,52 @@ function drawActivity(p) {
 }
 
 // ---- Comments ----
-function thread(p, sectionId) {
-  const list = h('div', { class: 'comments' });
-  const draw = () => {
-    const mine = p.comments.filter((c) => c.section === sectionId);
-    list.replaceChildren(...mine.map((c) => h('div', { class: `comment ${c.author}` },
-      h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')),
-        h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
-      h('p', {}, c.text))));
-    toggle.textContent = mine.length ? `${mine.length} comment${mine.length > 1 ? 's' : ''}` : 'Comment';
-    toggle.classList.toggle('has', mine.length > 0);
-  };
-  const input = h('textarea', { rows: 2, placeholder: admin ? 'Reply as Andrew…' : 'Add a comment or question…' });
+// Each section gets a small comment button that shows on hover (always on touch screens, or once the
+// section has comments). It opens the thread in the right sidebar, under Activity, like Google Docs.
+let panelEl, scrimEl, openSection = null;
+const pins = new Map();
+const CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>';
+const initials = (n) => n.split(' ').map((w) => w[0]).slice(0, 2).join('');
+
+function commentPin(p, sectionId) {
+  const btn = h('button', { class: 'c-pin', type: 'button', onclick: () => (openSection === sectionId ? closeComments() : openComments(p, sectionId, true)) });
+  pins.set(sectionId, btn);
+  drawPin(p, sectionId);
+  return h('div', { class: 'c-rail' }, btn);
+}
+function drawPin(p, sectionId) {
+  const btn = pins.get(sectionId);
+  if (!btn) return;
+  const n = p.comments.filter((c) => c.section === sectionId).length;
+  btn.innerHTML = CHAT + (n ? `<span>${n}</span>` : '');
+  btn.classList.toggle('has', n > 0);
+  btn.classList.toggle('on', openSection === sectionId);
+  btn.setAttribute('aria-label', n ? `${n} comment${n > 1 ? 's' : ''} on ${partName(sectionId)}` : `Comment on ${partName(sectionId)}`);
+}
+function closeComments() {
+  const was = openSection;
+  openSection = null;
+  panelEl.hidden = true; scrimEl.hidden = true;
+  document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
+  for (const id of pins.keys()) drawPin(window.__p, id);
+  if (was) pins.get(was)?.focus({ preventScroll: true });
+}
+function openComments(p, sectionId, focus) {
+  window.__p = p;
+  openSection = sectionId;
+  document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
+  document.getElementById(`s-${sectionId}`)?.classList.add('c-active');
+  for (const id of pins.keys()) drawPin(p, id);
+
+  const mine = p.comments.filter((c) => c.section === sectionId);
+  const other = admin ? p.client.name : p.sender.name;
+  const list = h('div', { class: 'comments' }, mine.map((c) => h('div', { class: `comment ${c.author}` },
+    h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, initials(c.name)),
+      h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
+    h('p', {}, c.text))));
+  const input = h('textarea', { rows: 3, placeholder: admin ? 'Reply…' : 'Add a comment or question…', 'aria-label': 'Your comment',
+    onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post.click(); } });
+  const err = h('p', { class: 'c-err' });
   const post = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
     const text = input.value.trim();
     if (!text) return input.focus();
@@ -206,21 +245,27 @@ function thread(p, sectionId) {
     const out = await res.json().catch(() => ({}));
     post.disabled = false;
     if (!res.ok) { err.textContent = out.error || 'Could not post.'; return; }
-    err.textContent = '';
-    p.comments.push(out.comment); input.value = ''; draw();
+    p.comments.push(out.comment);
     p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} commented on ${partName(sectionId)}` }, ...(p.activity || [])];
     drawActivity(p);
-  } }, admin ? 'Reply' : 'Post');
-  const err = h('p', { class: 'c-err' });
-  const form = h('div', { class: 'c-form' }, input, h('div', { class: 'c-actions' }, err, post));
-  const box = h('div', { class: 'thread', hidden: true }, list, form);
-  const toggle = h('button', { class: 'c-toggle', type: 'button', onclick: () => {
-    box.hidden = !box.hidden; if (!box.hidden && !p.comments.some((c) => c.section === sectionId)) input.focus();
-  } });
-  draw();
-  if (p.comments.some((c) => c.section === sectionId)) box.hidden = false;
-  return h('div', { class: 'part-comments' }, toggle, box);
+    openComments(p, sectionId, true);
+  } }, admin ? 'Reply' : 'Comment');
+
+  panelEl.replaceChildren(
+    h('div', { class: 'c-panel-head' },
+      h('div', {}, h('h2', {}, 'Comments'), h('p', {}, partName(sectionId))),
+      h('button', { class: 'c-close', type: 'button', 'aria-label': 'Close comments', onclick: () => closeComments() }, '×')),
+    mine.length ? list : h('p', { class: 'c-none' }, 'No comments on this section yet.'),
+    h('div', { class: 'c-form' }, input,
+      h('p', { class: 'c-note' }, `${other} will get an email with your ${admin ? 'reply' : 'comment'}.`),
+      h('div', { class: 'c-actions' }, err,
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => closeComments() }, 'Cancel'), post)));
+  panelEl.hidden = false;
+  scrimEl.hidden = !matchMedia('(max-width: 1239px)').matches;
+  list.scrollTop = list.scrollHeight;
+  if (focus) input.focus({ preventScroll: true });
 }
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSection) closeComments(); });
 
 // ---- Accept ----
 function acceptBlock(p, total, cur) {
