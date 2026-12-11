@@ -1,5 +1,7 @@
 // Dashboard screens for proposals: the editor (new or edit) and the detail view.
 import { h } from '/sign/esign.js';
+import { datePicker } from '/sign/admin/datepicker.js';
+import { TEMPLATES } from '/sign/admin/templates.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -30,22 +32,28 @@ async function previewAgreement(id, btn) {
 const back = () => h('a', { class: 'back', href: '#' }, '← Dashboard');
 
 // ---------- Editor ----------
-export async function proposalEditor(id) {
+export async function proposalEditor(id, preset, presetId = '') {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let p = { title: '', subtitle: '', client: {}, intro: '', sections: [{ id: 's1', heading: 'Goals', body: '' }, { id: 's2', heading: 'Scope of work', body: '' }],
     timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' }, validUntil: '',
     agreement: { revisions: 2, hourlyRate: 150, outOfScope: 'Front-end or back-end development, copywriting, brand identity or logo work, and ongoing support after handoff.', clientInputs: '', specificTerms: '' } };
   if (id) { try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); } }
+  else if (preset) p = preset;
 
   const input = (value, attrs = {}) => h('input', { type: 'text', value: value ?? '', ...attrs });
   const area = (value, rows = 4, attrs = {}) => { const t = h('textarea', { rows, ...attrs }); t.value = value ?? ''; return t; };
   const field = (label, el, hint) => h('label', { class: 'f' }, label, el, hint ? h('span', { class: 'small' }, hint) : null);
 
-  const title = input(p.title, { placeholder: 'Lithary brand and product design' });
-  const subtitle = input(p.subtitle, { placeholder: 'One line on what this is' });
-  const cName = input(p.client.name, { autocomplete: 'off', placeholder: 'Rob Rask' });
-  const cEmail = input(p.client.email, { type: 'email', autocomplete: 'off', placeholder: 'rob@company.com' });
-  const cCompany = input(p.client.company, { placeholder: 'Company' });
+  // Ghost fields: text that looks like the document, with a label for screen readers.
+  const ghost = (value, cls, attrs) => input(value, { class: `ghost ${cls}`, ...attrs });
+  const autogrow = (t) => { const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; }; t.addEventListener('input', fit); requestAnimationFrame(fit); return t; };
+  const title = ghost(p.title, 'g-title', { placeholder: 'Proposal title', 'aria-label': 'Title' });
+  const subtitle = ghost(p.subtitle, 'g-sub', { placeholder: 'One line on what this is', 'aria-label': 'Summary' });
+  const cName = ghost(p.client.name, 'g-name', { autocomplete: 'off', placeholder: 'Client name', 'aria-label': 'Client name' });
+  const cEmail = ghost(p.client.email, 'g-meta', { type: 'email', autocomplete: 'off', placeholder: 'client@company.com', 'aria-label': 'Client email' });
+  const cCompany = ghost(p.client.company, 'g-meta', { placeholder: 'Company', 'aria-label': 'Company' });
+  const fitEmail = () => { cEmail.size = Math.max((cEmail.value || cEmail.placeholder).length, 4); };
+  cEmail.addEventListener('input', fitEmail); fitEmail();
   const cTitle = input(p.client.title, { placeholder: 'Founder' });
   const cLegal = input(p.client.legalName, { placeholder: 'Company LLC' });
   const cEntity = input(p.client.entity, { placeholder: 'a Texas limited liability company' });
@@ -56,8 +64,8 @@ export async function proposalEditor(id) {
   const aOut = area(ag.outOfScope, 2, { placeholder: 'Development, copywriting, ongoing support…' });
   const aInputs = area(ag.clientInputs, 2, { placeholder: 'Brand assets, product access, availability for a kickoff call and timely feedback.' });
   const aTerms = area(ag.specificTerms, 2, { placeholder: 'Optional. Anything that overrides the MSA for this project only, stated expressly.' });
-  const intro = area(p.intro, 4, { placeholder: 'The opportunity, in a short paragraph or two.' });
-  const valid = h('input', { type: 'date', value: p.validUntil || '' });
+  const intro = autogrow(area(p.intro, 3, { class: 'ghost g-body', placeholder: 'Overview: the opportunity, in a short paragraph or two.', 'aria-label': 'Overview' }));
+  const valid = datePicker(p.validUntil || '', { placeholder: 'No expiry date' });
   const terms = area(p.pricing.terms, 2);
 
   // Repeating rows
@@ -121,30 +129,53 @@ export async function proposalEditor(id) {
     }
   }
 
+  // New proposals can start from a template. Client details carry over; everything else is replaced.
+  const useTemplate = (tpl) => {
+    const cur = collect();
+    const typed = cur.title || cur.intro || cur.sections.some((x) => x.body);
+    if (typed && !confirm(`Replace what you've written with the "${tpl.name}" template? Client details stay.`)) return;
+    proposalEditor(undefined, {
+      title: tpl.title, subtitle: tpl.subtitle, intro: tpl.intro, client: cur.client, validUntil: cur.validUntil,
+      sections: tpl.sections.map((x, k) => ({ id: `s${k + 1}`, ...x })),
+      timeline: tpl.timeline.map((x) => ({ ...x })),
+      pricing: { currency: 'USD', items: tpl.items.map((x) => ({ ...x, amount: '' })), terms: cur.pricing.terms },
+      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope },
+    }, tpl.id);
+  };
+  const templates = id ? null : h('div', { class: 'tpl-strip' },
+    h('span', { class: 'tpl-label' }, 'Start from a template'),
+    h('div', { class: 'tpl-list' }, TEMPLATES.map((tpl) => h('button', { type: 'button', class: `tpl${presetId === tpl.id ? ' on' : ''}`, onclick: () => useTemplate(tpl) },
+      h('strong', {}, tpl.name), h('span', {}, tpl.blurb)))));
+
+  const part = (label, ...kids) => h('section', { class: 'sheet-part' }, label ? h('h2', { class: 'part-label' }, label) : null, ...kids);
   ctx.app.replaceChildren(h('div', { class: 'p-edit' },
     back(),
-    h('h1', {}, id ? 'Edit proposal' : 'New proposal'),
+    h('h1', { class: 'p-edit-title' }, id ? 'Edit proposal' : 'New proposal'),
     p.status === 'sent' ? h('p', { class: 'muted' }, 'This proposal has been sent. Saving logs your changes in its activity, so the client can see what changed.') : null,
-    h('div', { class: 'card' }, h('h2', {}, 'Client'),
-      h('div', { class: 'grid3' }, field('Name', cName), field('Email', cEmail), field('Company', cCompany)),
-      h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
-        h('summary', {}, 'Details for the agreement'),
-        h('p', { class: 'small', style: 'margin:4px 0 10px' }, 'Filled into the MSA and the signature block. Leave blank to use the company name.'),
-        h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
-    h('div', { class: 'card' }, h('h2', {}, 'Proposal'),
-      field('Title', title), field('Summary', subtitle, 'Shown under the title.'), field('Overview', intro), field('Valid until', valid)),
-    h('div', { class: 'card' }, h('h2', {}, 'Sections'), sections.el),
-    h('div', { class: 'card' }, h('h2', {}, 'Timeline'), h('div', { class: 'row-grid t-row row-head' }, h('span', {}, 'Phase'), h('span', {}, 'Duration'), h('span', {}, 'Details')), timeline.el),
-    h('div', { class: 'card' }, h('h2', {}, 'Investment'),
-      h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
-      h('p', { class: 'p-total' }, 'Total ', totalEl),
-      field('Payment terms', terms)),
-    h('div', { class: 'card' }, h('h2', {}, 'Agreement'),
-      h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
-      h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
-      field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms)),
+    templates,
+    h('div', { class: 'sheet' },
+      part('Client',
+        cName,
+        h('div', { class: 'g-row' }, cEmail, h('span', { class: 'g-dot', 'aria-hidden': 'true' }, '·'), cCompany),
+        h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
+          h('summary', {}, 'Details for the agreement'),
+          h('p', { class: 'small', style: 'margin:4px 0 10px' }, 'Filled into the MSA and the signature block. Leave blank to use the company name.'),
+          h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
+      part('Proposal',
+        title, subtitle, intro,
+        h('div', { class: 'g-valid' }, h('span', { class: 'small' }, 'Valid until'), valid.el)),
+      part('Sections', sections.el),
+      part('Timeline', h('div', { class: 'row-grid t-row row-head' }, h('span', {}, 'Phase'), h('span', {}, 'Duration'), h('span', {}, 'Details')), timeline.el),
+      part('Investment',
+        h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
+        h('p', { class: 'p-total' }, 'Total ', totalEl),
+        field('Payment terms', terms)),
+      part('Agreement',
+        h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
+        h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
+        field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms))),
     h('div', { class: 'p-actions' }, status, saveBtn, previewBtn, sendBtn)));
-  (id ? title : cName).focus();
+  (id || preset ? title : cName).focus();
 }
 
 // ---------- Detail ----------
