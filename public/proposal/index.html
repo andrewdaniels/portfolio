@@ -63,7 +63,10 @@ async function main() {
     pw = prompt('Admin password (to reply as Andrew)') || '';
     if (pw) sessionStorage.setItem('esign-pw', pw);
   }
-  const res = await fetch(`/api/proposals/view?p=${encodeURIComponent(P)}&t=${encodeURIComponent(T)}${admin ? '&preview=1' : ''}`);
+  const src = q.get('src') === 'email' ? '&src=email' : '';
+  const res = await fetch(`/api/proposals/view?p=${encodeURIComponent(P)}&t=${encodeURIComponent(T)}${admin ? '&preview=1' : src}`,
+    { headers: admin && pw ? { Authorization: `Bearer ${pw}` } : {} });
+  if (src) history.replaceState(null, '', location.pathname + location.search.replace('&src=email', ''));
   const p = await res.json().catch(() => ({}));
   if (!res.ok) return error(p.error || 'Something went wrong.');
   document.title = `${p.title} · Andrew Daniels Design`;
@@ -76,6 +79,7 @@ function render(p) {
   const accepted = p.status === 'accepted';
   $('#jumpAccept').hidden = accepted || admin;
 
+  partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
   // Sections in reading order, each with its own comment thread.
   const parts = [];
   if (p.intro) parts.push({ id: 'intro', heading: 'Overview', body: () => rich(p.intro) });
@@ -101,7 +105,9 @@ function render(p) {
     h('div', { class: 'part-body' }, part.body()),
     thread(p, part.id)));
 
-  app.replaceChildren(h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)));
+  activityEl = h('aside', { class: 'activity', 'aria-label': 'Activity' });
+  drawActivity(p);
+  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' }, h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)), activityEl));
   noWidows();
   fitTitle();
 }
@@ -141,6 +147,37 @@ function pricing(pr, total, cur) {
   ];
 }
 
+let partName = () => '';
+// ---- Activity ----
+let activityEl, showAll = false;
+const ago = (s) => {
+  const m = Math.round((Date.now() - Date.parse(s)) / 60000);
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${m}m ago`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}h ago`;
+  if (m < 60 * 24 * 7) return `${Math.round(m / 1440)}d ago`;
+  return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+function drawActivity(p) {
+  const items = p.activity || [];
+  const cap = matchMedia('(max-width: 1239px)').matches ? 3 : 5;
+  const shown = showAll ? items : items.slice(0, cap);
+  const views = items.filter((i) => i.kind === 'viewed');
+  activityEl.replaceChildren(...[
+    h('div', { class: 'act-head' }, h('h2', {}, 'Activity'), admin ? h('span', { class: 'act-badge' }, 'Only you see views') : null),
+    admin && views.length ? h('p', { class: 'act-sum' }, `Viewed ${views.length} time${views.length > 1 ? 's' : ''}`, h('span', {}, ` · last ${ago(views[0].at).replace('Just now', 'just now')}`)) : null,
+    admin && !views.length && p.status !== 'draft' ? h('p', { class: 'act-sum' }, 'Not viewed yet') : null,
+    items.length ? h('ol', { class: 'act-list' }, shown.map((i) => h('li', { class: `act-item k-${i.kind}` },
+      h('span', { class: 'act-dot' }),
+      h('div', { class: 'act-body' },
+        h('p', { class: 'act-label' }, i.label),
+        i.detail ? h('p', { class: 'act-detail' }, i.detail) : null,
+        h('time', { datetime: i.at, title: new Date(i.at).toLocaleString() }, ago(i.at))))))
+      : h('p', { class: 'act-empty' }, 'Nothing yet.'),
+    items.length > cap ? h('button', { class: 'act-more', type: 'button', onclick: () => { showAll = !showAll; drawActivity(p); } },
+      showAll ? 'Show less' : `Show all ${items.length}`) : null].filter(Boolean));
+}
+
 // ---- Comments ----
 function thread(p, sectionId) {
   const list = h('div', { class: 'comments' });
@@ -167,6 +204,8 @@ function thread(p, sectionId) {
     if (!res.ok) { err.textContent = out.error || 'Could not post.'; return; }
     err.textContent = '';
     p.comments.push(out.comment); input.value = ''; draw();
+    p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} commented on ${partName(sectionId)}` }, ...(p.activity || [])];
+    drawActivity(p);
   } }, admin ? 'Reply' : 'Post');
   const err = h('p', { class: 'c-err' });
   const form = h('div', { class: 'c-form' }, input, h('div', { class: 'c-actions' }, err, post));
@@ -197,6 +236,7 @@ function acceptBlock(p, total, cur) {
     const out = await res.json().catch(() => ({}));
     if (!res.ok) { msg.textContent = out.error || 'Something went wrong.'; btn.disabled = false; btn.textContent = 'Accept proposal'; return; }
     Object.assign(p, { status: 'accepted', acceptedAt: out.acceptedAt, acceptedBy: name.value.trim() });
+    p.activity = [{ at: out.acceptedAt, kind: 'accepted', label: `Accepted by ${p.acceptedBy}` }, ...(p.activity || [])];
     render(p);
     $('#accept').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } }, 'Accept proposal');

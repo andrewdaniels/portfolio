@@ -66,6 +66,29 @@ function clean(d) {
   if (!isEmail(client.email)) throw new Error("Add the client's email.");
   return p;
 }
+/** Plain-language summary of what changed between two versions of a proposal. */
+function diff(a, b) {
+  const out = [], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  if (a.title !== b.title) out.push('Changed the title');
+  if (a.subtitle !== b.subtitle) out.push('Changed the summary');
+  if (a.intro !== b.intro) out.push('Updated Overview');
+  const before = new Map(a.sections.map((s) => [s.id, s])), after = new Map(b.sections.map((s) => [s.id, s]));
+  for (const s of b.sections) {
+    const old = before.get(s.id);
+    if (!old) out.push(`Added ${s.heading}`);
+    else if (old.heading !== s.heading || old.body !== s.body) out.push(`Updated ${s.heading}`);
+  }
+  for (const s of a.sections) if (!after.has(s.id)) out.push(`Removed ${s.heading}`);
+  if (!same(a.timeline, b.timeline)) out.push('Updated the timeline');
+  const sum = (p) => p.pricing.items.reduce((n, i) => n + i.amount, 0);
+  if (sum(a) !== sum(b)) out.push(`Investment changed from ${money(sum(a), a.pricing.currency)} to ${money(sum(b), b.pricing.currency)}`);
+  else if (!same(a.pricing.items, b.pricing.items)) out.push('Updated the pricing breakdown');
+  if (a.pricing.terms !== b.pricing.terms) out.push('Updated payment terms');
+  if (a.validUntil !== b.validUntil && b.validUntil) out.push(`Valid until ${fmtDate(b.validUntil + 'T12:00:00Z')}`);
+  if (!same(a.client, b.client)) out.push('Updated client details');
+  return out;
+}
+
 const publicView = (p) => ({
   id: p.id, status: p.status, title: p.title, subtitle: p.subtitle, client: p.client, intro: p.intro,
   sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil,
@@ -77,14 +100,41 @@ const publicView = (p) => ({
 async function view(req, context, q) {
   const p = await load(q.get('p'), q.get('t'));
   if (!p) return fail('This proposal link is invalid or has been removed.', 404);
-  if (p.status === 'sent' && !q.get('preview')) {
-    const last = [...p.events].reverse().find((e) => e.label === 'Viewed');
-    if (!last || Date.now() - Date.parse(last.at) > 3600_000) {
-      p.events.push({ at: new Date().toISOString(), label: 'Viewed', ...who(req, context) });
+  const admin = isAdmin(req);
+  if (p.status !== 'draft' && !admin && !q.get('preview')) {
+    const w = who(req, context), fromEmail = q.get('src') === 'email';
+    // Every visit counts, but a refresh within 10 minutes on the same device doesn't.
+    const last = [...p.events].reverse().find((e) => e.kind === 'viewed' && e.ua === w.ua);
+    if (fromEmail || !last || Date.now() - Date.parse(last.at) > 600_000) {
+      p.events.push({ at: new Date().toISOString(), kind: 'viewed', label: fromEmail ? 'Opened from email' : 'Viewed', detail: device(w.ua), ...w });
       await save(p);
     }
   }
-  return json(publicView(p));
+  return json({ ...publicView(p), activity: await activity(p, admin) });
+}
+
+/** Short device description from a user agent, e.g. "iPhone · Safari". */
+function device(ua = '') {
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [os, br].filter(Boolean).join(' · ');
+}
+
+const KIND = { Created: 'created', Edited: 'edited' };
+/** The running log. Andrew sees everything; the client sees sends, edits, comments and milestones. */
+async function activity(p, admin) {
+  const items = p.events.map((e) => {
+    const kind = e.kind || KIND[e.label] || (e.label.startsWith('Emailed') ? 'sent' : e.label.startsWith('Accepted') ? 'accepted' : e.label === 'Viewed' ? 'viewed' : 'other');
+    return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: e.detail };
+  });
+  for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} commented on ${sectionName(p, c.section)}` });
+  if (p.signDocId) {
+    const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
+    if (d?.emailedAt) items.push({ at: d.emailedAt, kind: 'agreement', label: 'Agreement sent for signature', detail: 'MSA and Statement of Work' });
+    if (d?.completedAt) items.push({ at: d.completedAt, kind: 'signed', label: `Agreement signed by ${d.signedName || d.signer.name}` });
+  }
+  const show = admin ? items : items.filter((i) => ['sent', 'edited', 'comment', 'accepted', 'agreement', 'signed'].includes(i.kind));
+  return show.sort((a, b) => b.at.localeCompare(a.at));
 }
 
 async function comment(req, context) {
@@ -107,7 +157,7 @@ async function comment(req, context) {
         to: `${p.client.name} <${p.client.email}>`, replyTo: p.sender.email,
         subject: `${p.sender.name} replied on "${p.title}"`,
         html: emailShell(`<p><strong>${esc(p.sender.name)}</strong> replied${where}:</p>
-          <p style="border-left:3px solid #e3e8eb;padding-left:12px">${esc(text).replace(/\n/g, '<br>')}</p>${button(link(origin, p), 'View the proposal')}`, origin),
+          <p style="border-left:3px solid #e3e8eb;padding-left:12px">${esc(text).replace(/\n/g, '<br>')}</p>${button(link(origin, p) + '&src=email', 'View the proposal')}`, origin),
       });
     } else {
       await sendEmail({
@@ -147,7 +197,7 @@ async function accept(req, context) {
   p.acceptedAt = now;
   p.acceptedBy = name;
   p.signDocId = doc.id;
-  p.events.push({ at: now, label: `Accepted by ${name}`, ...who(req, context) });
+  p.events.push({ at: now, kind: 'accepted', label: `Accepted by ${name}`, ...who(req, context) });
   await save(p);
 
   const origin = new URL(req.url).origin;
@@ -173,8 +223,13 @@ async function upsert(req, context) {
   let p = b.id ? await load(b.id) : null;
   if (b.id && !p) return fail('Not found.', 404);
   if (p?.status === 'accepted') return fail('This proposal was accepted, so it can no longer change.', 409);
-  if (p) { Object.assign(p, data, { updatedAt: now }); p.events.push({ at: now, label: 'Edited' }); }
-  else p = { id: newId(), token: newToken(), status: 'draft', ...data, sender: sender(), comments: [], createdAt: now, events: [{ at: now, label: 'Created', ...who(req, context) }] };
+  if (p) {
+    const changes = diff(p, data);
+    if (!changes.length) return json({ id: p.id, url: link(new URL(req.url).origin, p), status: p.status, changes });
+    Object.assign(p, data, { updatedAt: now });
+    p.events.push({ at: now, kind: 'edited', label: `${p.sender.name} updated the proposal`, detail: changes.join('. ') });
+  }
+  else p = { id: newId(), token: newToken(), status: 'draft', ...data, sender: sender(), comments: [], createdAt: now, events: [{ at: now, kind: 'created', label: 'Proposal created', ...who(req, context) }] };
   await save(p);
   return json({ id: p.id, url: link(new URL(req.url).origin, p), status: p.status });
 }
@@ -193,13 +248,14 @@ async function send(req) {
       <p>${esc(p.sender.name)} sent you a proposal: <strong>${esc(p.title)}</strong>${total ? ` (${esc(money(total, p.pricing.currency))})` : ''}.</p>
       ${b.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(str(b.message, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
       <p>You can comment on any section, and accept it when you're ready.</p>
-      ${button(link(origin, p), 'View the proposal')}
+      ${button(link(origin, p) + '&src=email', 'View the proposal')}
       <p style="color:#626669;font-size:13px">This link is private to you. Please don't forward it.</p>`, origin),
   });
   const now = new Date().toISOString();
+  const resend = !!p.sentAt;
   p.status = 'sent';
   p.sentAt = now;
-  p.events.push({ at: now, label: `Emailed to ${p.client.email}` });
+  p.events.push({ at: now, kind: 'sent', label: `${resend ? 'Resent' : 'Sent'} to ${p.client.email}` });
   await save(p);
   return json({ ok: true });
 }
