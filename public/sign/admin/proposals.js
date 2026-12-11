@@ -216,13 +216,13 @@ export async function proposalsTable() {
   let list = [];
   try { list = await papi('list', { headers: {} }); } catch (e) { return h('div', { class: 'msg err' }, `Proposals: ${e.message}`); }
   return h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h1', {}, 'Proposals'), h('a', { class: 'btn sm', href: '#proposal/new' }, 'New proposal')),
+    h('h2', { class: 'card-title' }, 'Proposals'),
     list.length ? h('table', { class: 'clickable' }, h('tr', {}, h('th', {}, 'Proposal'), h('th', {}, 'Client'), h('th', {}, 'Status'), h('th', {})),
-      list.map((p) => h('tr', { onclick: (e) => { if (!e.target.closest('button,a')) location.hash = `#proposal/${p.id}`; } },
-        h('td', {}, h('strong', {}, p.title), h('div', { class: 'small' }, new Date(p.createdAt).toLocaleString())),
+      list.map((p) => h('tr', { onclick: () => (location.hash = `#proposal/${p.id}`) },
+        h('td', {}, h('a', { class: 'row-link', href: `#proposal/${p.id}` }, h('strong', {}, p.title)), h('div', { class: 'small' }, new Date(p.createdAt).toLocaleString())),
         h('td', {}, p.client.company || p.client.name, h('div', { class: 'small' }, p.client.email)),
         h('td', {}, h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
           p.comments ? h('div', { class: 'small' }, `${p.comments} comment${p.comments > 1 ? 's' : ''}`) : null),
-        h('td', {}, h('div', { class: 'row-actions' }, h('a', { class: 'btn ghost sm', href: `#proposal/${p.id}` }, 'Details'))))))
-      : h('p', { class: 'muted' }, 'No proposals yet. Create one here, or ask Claude to write one for you.'));
+        h('td', { class: 'go', 'aria-hidden': 'true' }, '›'))))
+      : h('p', { class: 'muted' }, 'No proposals yet. Use Create, then Proposal, or ask Claude to write one for you.'));
 }

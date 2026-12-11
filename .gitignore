@@ -3,3 +3,4 @@ dist
 .astro
 .netlify
 .DS_Store
+.env

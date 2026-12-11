@@ -56,3 +56,20 @@ Proposals are written from chat and posted to `POST /api/proposals/save` (admin 
 - Clients comment on any section; Andrew gets an email and replies from the same page with `&admin=1`.
 - Accepting builds one PDF: the Master Services Agreement (`netlify/lib/msa.mjs`) filled in with the client's details and the
   acceptance date, then the proposal as Exhibit A (Statement of Work), with one signature block. It creates a signing document that waits for Andrew's countersignature in `/sign/admin/`.
+
+## Test proposals and signing locally
+
+No Netlify deploy needed. Functions, Blobs storage and the dashboard all run on your machine.
+
+1. `cp .env.example .env` and set a local `ESIGN_ADMIN_PASSWORD` and your `ESIGN_SENDER_EMAIL`.
+   Leave `RESEND_API_KEY` out: emails are printed in the terminal instead of sent.
+2. `npm run dev:netlify` (runs `netlify dev`; the first run downloads Netlify's local runtime).
+3. In a second terminal, `npm run demo` creates a demo proposal (social scheduling app, $20,000, 3 weeks)
+   and prints its dashboard and client links. The demo client is you, so nothing reaches a real client.
+4. Open http://localhost:8888/sign/admin/, log in with your local password and click through:
+   send, open the client link, comment, accept, add your signature, then sign as the client.
+
+Local data lives in `.netlify/` and is separate from the live site. If your folder is linked to the Netlify
+project (`netlify link`), `netlify dev` also loads the live site's environment variables, including the Resend
+key, so emails would really send; values in `.env` take priority.
+`npm run demo -- https://andrewdaniels.design` creates the same demo on the live site as a draft.

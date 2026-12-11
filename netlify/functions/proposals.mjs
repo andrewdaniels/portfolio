@@ -204,7 +204,7 @@ async function accept(req, context) {
     title: `${p.title} - MSA + SOW`.slice(0, 200),
     signer: { name: p.client.name, email: p.client.email }, sender: p.sender,
     message: `This agreement comes from the proposal you accepted on ${fmtDate(now)}.`,
-    fields, event: { label: `Created from proposal ${p.id}, accepted by ${name} <${p.client.email}>`, ...who(req, context) },
+    fields, event: { label: `Created from the proposal "${p.title}", accepted by ${name} <${p.client.email}>`, ...who(req, context) },
   });
   p.status = 'accepted';
   p.acceptedAt = now;

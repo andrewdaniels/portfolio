@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "astro dev",
+    "dev:netlify": "npx -y netlify-cli dev",
+    "demo": "node scripts/demo-proposal.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },

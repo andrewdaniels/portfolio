@@ -190,7 +190,8 @@ async function list() {
   return json(
     metas.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((m) => ({
       id: m.id, title: m.title, signer: m.signer, status: m.status, createdAt: m.createdAt,
-      emailedAt: m.emailedAt, completedAt: m.completedAt, token: m.token,
+      emailedAt: m.emailedAt, completedAt: m.completedAt, token: m.token, message: m.message,
+      events: (m.events || []).map((e) => ({ at: e.at, label: e.label })),
     })),
   );
 }
