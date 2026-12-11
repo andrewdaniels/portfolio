@@ -1,4 +1,4 @@
-// Creates a demo proposal (a social scheduling app, $20,000, 3 weeks) so you can click through
+// Creates a demo proposal (Unsocial Social Scheduler, $20,000, 3 weeks) so you can click through
 // the whole flow: proposal → comments → accept → MSA + SOW → countersign → client signs.
 //
 //   npm run demo                         # local `netlify dev` (http://localhost:8888)
@@ -25,14 +25,14 @@ if (!pw || !me) {
 
 const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
 const proposal = {
-  title: 'Cadence social scheduling app',
+  title: 'Unsocial Social Scheduler',
   subtitle: 'Design and build of a social scheduling app, from first sketch to a working beta, in three weeks.',
   client: {
     name: 'Andrew Daniels', email: me, company: 'Northpeak Media',
     title: 'Founder', legalName: 'Northpeak Media LLC', entity: 'a Texas limited liability company',
     address: '100 Congress Avenue, Austin, TX 78701',
   },
-  intro: 'Northpeak runs social for a dozen small brands, and today that means spreadsheets, screenshots and a lot of copy and paste. Cadence puts it in one place: write a post once, preview it per channel, drop it on a calendar and let it publish on time.\n\nThis proposal covers the product design and the first working build, so your team can run real campaigns on it by the end of week three.',
+  intro: 'Northpeak runs social for a dozen small brands, and today that means spreadsheets, screenshots and a lot of copy and paste. Unsocial Social Scheduler puts it in one place: write a post once, preview it per channel, drop it on a calendar and let it publish on time.\n\nThis proposal covers the product design and the first working build, so your team can run real campaigns on it by the end of week three.',
   sections: [
     { id: 's1', heading: 'Goals', body: '- Plan a month of posts across channels in one calendar\n- Cut the time to schedule a post to under a minute\n- Give clients a simple way to review and approve posts\n- Launch a working beta the team uses every day' },
     { id: 's2', heading: 'Scope of work', body: '**Design system.** Color, type, spacing and the core components, in Figma and in code.\n\n**Product design.** Composer with per-channel previews, content calendar (month and week), approval links for clients, connected accounts and settings. Desktop and mobile.\n\n**Build.** A working web app with scheduling, the calendar, approvals and publishing to two channels.\n\n- Two rounds of revisions per phase\n- A short check-in twice a week' },

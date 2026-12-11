@@ -64,7 +64,7 @@ No Netlify deploy needed. Functions, Blobs storage and the dashboard all run on 
 1. `cp .env.example .env` and set a local `ESIGN_ADMIN_PASSWORD` and your `ESIGN_SENDER_EMAIL`.
    Leave `RESEND_API_KEY` out: emails are printed in the terminal instead of sent.
 2. `npm run dev:netlify` (runs `netlify dev`; the first run downloads Netlify's local runtime).
-3. In a second terminal, `npm run demo` creates a demo proposal (social scheduling app, $20,000, 3 weeks)
+3. In a second terminal, `npm run demo` creates a demo proposal (Unsocial Social Scheduler, $20,000, 3 weeks)
    and prints its dashboard and client links. The demo client is you, so nothing reaches a real client.
 4. Open http://localhost:8888/sign/admin/, log in with your local password and click through:
    send, open the client link, comment, accept, add your signature, then sign as the client.
