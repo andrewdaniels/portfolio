@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Review and sign</title>
-  <link rel="icon" href="/favicon.svg">
+  <title>Review and sign · Andrew Daniels Design</title>
+  <link rel="icon" type="image/png" href="/sign/favicon-64.png">
+  <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
 <body>
   <header class="top">
-    <span class="brand">Andrew Daniels</span><span class="sub">Document signing</span>
+    <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Document signing</span>
   </header>
   <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
 
@@ -42,7 +43,7 @@ async function main() {
   const res = await fetch(api('doc') + (q.get('preview') ? '&preview=1' : ''));
   const doc = await res.json().catch(() => ({}));
   if (!res.ok) return error(doc.error || 'Something went wrong.');
-  document.title = `Sign: ${doc.title}`;
+  document.title = `Sign: ${doc.title} · Andrew Daniels Design`;
   if (doc.status === 'completed') return doneView(doc);
 
   const values = {};

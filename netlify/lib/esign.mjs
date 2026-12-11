@@ -136,7 +136,7 @@ export async function sendEmail({ to, subject, html, attachments, replyTo }) {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: env('ESIGN_FROM_EMAIL', 'Andrew Daniels <sign@mail.uncomn.co>'),
+      from: env('ESIGN_FROM_EMAIL', 'Andrew Daniels Design <sign@mail.uncomn.co>'),
       to: Array.isArray(to) ? to : [to],
       reply_to: replyTo,
       subject,
@@ -148,9 +148,13 @@ export async function sendEmail({ to, subject, html, attachments, replyTo }) {
   return res.json();
 }
 
-export function emailShell(body) {
-  return `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#101416;max-width:560px;margin:0 auto;padding:24px;line-height:1.5">${body}
-  <p style="color:#8d9296;font-size:12px;margin-top:32px">Sent with Andrew Daniels' signing tool · andrewdaniels.design</p></div>`;
+export function emailShell(body, origin = 'https://andrewdaniels.design') {
+  return `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#101416;max-width:560px;margin:0 auto;padding:24px;line-height:1.5">
+  <table role="presentation" style="border-collapse:collapse;margin-bottom:24px"><tr>
+    <td style="padding:0 10px 0 0"><img src="${esc(origin)}/sign/icon-256.png" width="36" height="36" alt="" style="display:block;border-radius:9px"></td>
+    <td style="font-weight:700;font-size:15px">Andrew Daniels Design</td></tr></table>
+  ${body}
+  <p style="color:#8d9296;font-size:12px;margin-top:32px">Andrew Daniels Design · andrewdaniels.design</p></div>`;
 }
 
 export const button = (href, label) =>

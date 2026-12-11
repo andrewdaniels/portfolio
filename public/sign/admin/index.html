@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Signing · Admin</title>
-  <link rel="icon" href="/favicon.svg">
+  <title>Signing · Andrew Daniels Design</title>
+  <link rel="icon" type="image/png" href="/sign/favicon-64.png">
+  <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
 <body>
   <header class="top">
-    <span class="brand">Signing</span><span class="sub">Admin</span>
+    <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Signing admin</span>
     <span class="spacer"></span>
     <button class="btn ghost sm" id="newBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>New document</button>
     <button class="btn ghost sm" id="outBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>Lock</button>
@@ -45,7 +46,7 @@ function lock() {
     pw = input.value;
     try { await api('list'); sessionStorage.setItem('esign-pw', pw); home(); }
     catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); pw = ''; }
-  } }, h('h1', {}, 'Signing'), h('p', { class: 'muted' }, 'Only Andrew can send documents.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Unlock'), msg);
+  } }, h('img', { src: '/sign/icon-256.png', alt: '', style: 'width:48px;height:48px;border-radius:12px;margin-bottom:12px' }), h('h1', {}, 'Andrew Daniels Design'), h('p', { class: 'muted' }, 'Signing admin. Only Andrew can send documents.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Unlock'), msg);
   app.replaceChildren(h('div', { class: 'center' }, form));
   input.focus();
 }

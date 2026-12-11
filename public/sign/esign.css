@@ -17,7 +17,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
 .top { position: sticky; top: 0; z-index: 20; background: var(--ink); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
-.top .brand { font-weight: 700; letter-spacing: -.01em; }
+.top .brand { font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+.top .avatar { width: 28px; height: 28px; border-radius: 7px; display: block; }
 .top .sub { color: rgba(255,255,255,.6); font-size: 14px; }
 .top .spacer { flex: 1; }
 

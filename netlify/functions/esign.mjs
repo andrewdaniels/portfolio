@@ -4,7 +4,7 @@
 //   ESIGN_ADMIN_PASSWORD  required (12+ chars). Only someone with this can upload, send and list documents.
 //   ESIGN_SENDER_EMAIL    required. Your address: gets the completion email and replies.
 //   RESEND_API_KEY        required to send email.
-//   ESIGN_FROM_EMAIL      optional. Default "Andrew Daniels <sign@mail.uncomn.co>" (must be a verified Resend domain).
+//   ESIGN_FROM_EMAIL      optional. Default "Andrew Daniels Design <sign@mail.uncomn.co>" (must be a verified Resend domain).
 //   ESIGN_SENDER_NAME     optional. Default "Andrew Daniels".
 import { getStore } from '@netlify/blobs';
 import {
@@ -64,7 +64,7 @@ async function emailSigner(origin, meta) {
       <p>${esc(s.name)} sent you <strong>${esc(meta.title)}</strong> to review and sign.</p>
       ${meta.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(meta.message).replace(/\n/g, '<br>')}</p>` : ''}
       ${button(signUrl(origin, meta), 'Review and sign')}
-      <p style="color:#626669;font-size:13px">This link is private to you. Please don't forward it.</p>`),
+      <p style="color:#626669;font-size:13px">This link is private to you. Please don't forward it.</p>`, origin),
   });
 }
 
@@ -259,19 +259,20 @@ async function sign(req, context) {
   await saveMeta(meta);
 
   // Email both parties the signed copy.
-  const link = signUrl(new URL(req.url).origin, meta);
+  const origin = new URL(req.url).origin;
+  const link = signUrl(origin, meta);
   const attachments = [{ filename: fileName(meta, '-signed'), content: Buffer.from(signed).toString('base64') }];
   const footer = `<p style="color:#626669;font-size:12px">Signed ${esc(now)} UTC · Document ID ${esc(meta.id)}<br>SHA-256 of the signed PDF: <code>${esc(meta.signedHash)}</code></p>`;
   const results = await Promise.allSettled([
     sendEmail({
       to: `${meta.signer.name} <${meta.signer.email}>`, replyTo: meta.sender.email, attachments,
       subject: `Signed: ${meta.title}`,
-      html: emailShell(`<p>Thanks, ${esc(adoptedName.split(' ')[0])}. <strong>${esc(meta.title)}</strong> is fully signed. Your copy is attached.</p>${button(link, 'View the signed document')}${footer}`),
+      html: emailShell(`<p>Thanks, ${esc(adoptedName.split(' ')[0])}. <strong>${esc(meta.title)}</strong> is fully signed. Your copy is attached.</p>${button(link, 'View the signed document')}${footer}`, origin),
     }),
     sendEmail({
       to: `${meta.sender.name} <${meta.sender.email}>`, replyTo: meta.signer.email, attachments,
       subject: `${adoptedName} signed: ${meta.title}`,
-      html: emailShell(`<p><strong>${esc(adoptedName)}</strong> (${esc(meta.signer.email)}) signed <strong>${esc(meta.title)}</strong>. The signed copy is attached.</p>${button(link, 'View the signed document')}${footer}`),
+      html: emailShell(`<p><strong>${esc(adoptedName)}</strong> (${esc(meta.signer.email)}) signed <strong>${esc(meta.title)}</strong>. The signed copy is attached.</p>${button(link, 'View the signed document')}${footer}`, origin),
     }),
   ]);
   const failed = results.filter((r) => r.status === 'rejected');
