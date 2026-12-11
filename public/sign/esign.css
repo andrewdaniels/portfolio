@@ -16,19 +16,20 @@ body { margin: 0; min-height: 100vh; }
 button, input, textarea, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
-.top { position: sticky; top: 0; z-index: 20; background: var(--ink); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+.top { position: sticky; top: 0; z-index: 20; background: var(--page); color: var(--ink); padding: 12px 20px; display: flex; align-items: center; gap: 12px; height: 56px; }
 .top .brand { font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
 .top .avatar { width: 28px; height: 28px; border-radius: 7px; display: block; }
-.top .sub { color: rgba(255,255,255,.6); font-size: 14px; }
+.top .sub { color: var(--soft); font-size: 14px; }
 .top .spacer { flex: 1; }
 
-.wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 80px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 8px 20px 80px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
 
 .card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-.side { position: sticky; top: 72px; display: grid; gap: 16px; }
-@media (max-width: 900px) { .side { position: static; } }
+/* The panel scrolls on its own, so nothing in it ends up below the fold while the document scrolls. */
+.side { position: sticky; top: 64px; display: grid; gap: 16px; align-content: start; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-width: thin; }
+@media (max-width: 760px) { .side { position: static; max-height: none; overflow: visible; } }
 h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 4px; }
 h2 { font-size: 15px; margin: 0 0 12px; }
 p { margin: 0 0 12px; line-height: 1.5; }
@@ -42,7 +43,7 @@ input[type=text], input[type=email], input[type=password], textarea {
 input:focus, textarea:focus { border-color: var(--ink); }
 textarea { min-height: 72px; resize: vertical; }
 
-.btn { appearance: none; border: 0; border-radius: var(--r); padding: 11px 16px; background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
+.btn { text-decoration: none; display: inline-block; text-align: center; appearance: none; border: 0; border-radius: var(--r); padding: 11px 16px; background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .btn.sm { padding: 6px 10px; font-size: 13px; }
