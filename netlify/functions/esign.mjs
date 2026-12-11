@@ -290,6 +290,8 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'sign') return await sign(req, context);
 
     // Everything below is Andrew-only.
+    if (env('ESIGN_ADMIN_PASSWORD').length < 12)
+      return fail('ESIGN_ADMIN_PASSWORD is missing or under 12 characters on this deploy. Add it in Netlify, then redeploy.', 503);
     if (!isAdmin(req)) return fail('Wrong password.', 401);
     if (req.method === 'GET' && route === 'list') return await list();
     if (req.method === 'POST' && route === 'create') return await create(req, context);

@@ -26,7 +26,7 @@ let pw = sessionStorage.getItem('esign-pw') || '';
 const api = async (path, opts = {}) => {
   const res = await fetch(`/api/esign/${path}`, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${pw}` } });
   const out = await res.json().catch(() => ({}));
-  if (res.status === 401) { lock(); throw new Error('Wrong password.'); }
+  if (res.status === 401) throw new Error('Wrong password.');
   if (!res.ok) throw new Error(out.error || `Request failed (${res.status})`);
   return out;
 };
