@@ -124,10 +124,24 @@ async function home() {
   const count = { all: items.length, proposal: props.length, document: docs.length };
   const labels = { all: 'All', proposal: 'Proposals', document: 'Documents' };
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  // The underline is one element that slides to the selected tab.
+  const ink = h('span', { class: 'tab-ink', 'aria-hidden': 'true' });
+  const moveInk = () => requestAnimationFrame(() => {
+    const on = tabs.querySelector('.tab.on');
+    if (!on) return;
+    ink.style.width = `${on.offsetWidth}px`;
+    ink.style.transform = `translateX(${on.offsetLeft}px)`;
+    requestAnimationFrame(() => ink.classList.add('ready'));
+  });
+  // Re-measure whenever a tab's size changes (web font swap, window resize).
+  const ro = new ResizeObserver(() => moveInk());
+  window.onresize = moveInk;
   const body = h('div');
   const render = () => {
     tabs.replaceChildren(...Object.keys(labels).map((k) => h('button', { type: 'button', role: 'tab', class: `tab${tab === k ? ' on' : ''}`, 'aria-selected': String(tab === k),
-      onclick: () => { tab = k; render(); } }, labels[k], h('span', { class: 'count' }, String(count[k])))));
+      onclick: () => { if (tab !== k) { tab = k; render(); } } }, labels[k], h('span', { class: 'count' }, `(${count[k]})`))), ink);
+    tabs.querySelectorAll('.tab').forEach((t) => ro.observe(t));
+    moveInk();
     const rows = items.filter((it) => tab === 'all' || it.type === tab);
     const empty = {
       all: ['No documents or proposals yet', 'Create a proposal or upload a PDF to get started.', ['Create proposal', '#proposal/new'], ['Upload document', '#doc/new']],
