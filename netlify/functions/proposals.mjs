@@ -14,8 +14,10 @@ const json = (data, status = 200) =>
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
   });
 const fail = (msg, status = 400) => json({ error: msg }, status);
-const store = () => getStore({ name: 'proposals', consistency: 'strong' });
-const esignStore = () => getStore({ name: 'esign', consistency: 'strong' });
+// Strong reads need Netlify's edge; the local `netlify dev` blob store doesn't support them.
+const consistency = () => (process.env.NETLIFY_DEV === 'true' ? {} : { consistency: 'strong' });
+const store = () => getStore({ name: 'proposals', ...consistency() });
+const esignStore = () => getStore({ name: 'esign', ...consistency() });
 const sender = () => {
   const email = env('ESIGN_SENDER_EMAIL');
   if (!email) throw new Error('ESIGN_SENDER_EMAIL is not set.');
