@@ -9,12 +9,12 @@
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
-<body>
+<body class="admin">
   <header class="top">
     <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Signing admin</span>
     <span class="spacer"></span>
-    <button class="btn ghost sm" id="newBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>New document</button>
-    <button class="btn ghost sm" id="outBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>Lock</button>
+    <button class="btn ghost sm" id="newBtn" hidden>New<span class="hide-sm"> document</span></button>
+    <button class="btn ghost sm" id="outBtn" hidden>Lock</button>
   </header>
   <main class="wrap" id="app"></main>
 
@@ -60,6 +60,9 @@ async function home() {
     const copyBtn = h('button', { class: 'btn ghost sm', onclick: (e) => copy(signLink(doc), e.target) }, 'Copy link');
     const actions = h('div', { class: 'row-actions' });
     if (doc.status === 'completed') actions.append(h('a', { class: 'btn sm', href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}&download=1` }, 'Signed PDF'));
+    else if (doc.status === 'draft') actions.append(
+      h('a', { class: 'btn ghost sm', href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}`, target: '_blank', rel: 'noopener' }, 'View PDF'),
+      h('button', { class: 'btn sm', onclick: () => countersign(doc) }, 'Add your signature'));
     else {
       actions.append(
         h('a', { class: 'btn ghost sm', href: signLink(doc) + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview'),
@@ -77,13 +80,41 @@ async function home() {
     return h('tr', {},
       h('td', {}, h('strong', {}, doc.title), h('div', { class: 'small' }, new Date(doc.createdAt).toLocaleString())),
       h('td', {}, doc.signer.name, h('div', { class: 'small' }, doc.signer.email)),
-      h('td', {}, h('span', { class: `pill ${doc.status}` }, doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet')),
+      h('td', {}, h('span', { class: `pill ${doc.status}` }, doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet')),
       h('td', {}, actions));
   });
   app.replaceChildren(h('div', { class: 'card' },
     h('h1', { style: 'margin-bottom:16px' }, 'Documents'),
     docs.length ? h('table', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Signer'), h('th', {}, 'Status'), h('th', {})), rows)
       : h('p', { class: 'muted' }, 'Nothing sent yet. Click "New document" to upload a PDF.')));
+}
+
+function countersign(doc) {
+  const pad = signaturePad({ typedName: 'Andrew Daniels' });
+  const emailNow = h('input', { type: 'checkbox' });
+  const status = h('div');
+  const btn = h('button', { class: 'btn block', type: 'button', onclick: async () => {
+    const signature = pad.toPng();
+    if (!signature) return status.replaceChildren(h('div', { class: 'msg err' }, 'Draw or type your signature.'));
+    if (emailNow.checked && !confirm(`Email the signing link to ${doc.signer.email} now?`)) return;
+    btn.disabled = true; btn.textContent = 'Signing…';
+    try {
+      const out = await api('countersign', { method: 'POST', body: JSON.stringify({ id: doc.id, signature, emailSigner: emailNow.checked }) });
+      const link = signLink(doc);
+      status.replaceChildren(h('div', { class: 'msg ok' }, out.emailed ? `Signed and emailed to ${doc.signer.email}.` : 'Signed. Not emailed yet.',
+        h('div', { class: 'linkbox' }, h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn sm', type: 'button', onclick: (e) => copy(link, e.target) }, 'Copy')),
+        h('div', { style: 'margin-top:8px' }, h('a', { href: link + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back to list'))));
+      btn.textContent = 'Signed';
+    } catch (e) { status.replaceChildren(h('div', { class: 'msg err' }, e.message)); btn.disabled = false; btn.textContent = 'Sign and finish'; }
+  } }, 'Sign and finish');
+  app.replaceChildren(h('div', { class: 'card', style: 'max-width:520px;margin:0 auto' },
+    h('h1', {}, doc.title),
+    h('p', { class: 'muted' }, `For ${doc.signer.name} (${doc.signer.email}). Your signature goes in the blue fields, and today's date in your date fields.`),
+    h('p', {}, h('a', { href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}`, target: '_blank', rel: 'noopener' }, 'Read the PDF first')),
+    pad.el,
+    h('label', { class: 'check' }, emailNow, h('span', {}, `Email the signing link to ${doc.signer.name} now. Leave this off to preview first.`)),
+    btn, status,
+    h('p', { style: 'margin:12px 0 0' }, h('a', { href: '#', class: 'small', onclick: (e) => { e.preventDefault(); home(); } }, '← Back to list'))));
 }
 
 function editor() {
@@ -137,7 +168,7 @@ function editor() {
       h('label', { class: 'check' }, emailNow, h('span', {}, 'Email the signing link to the signer now. Leave this off to preview first; you can email it from the list later.')),
       createBtn, status));
 
-  app.replaceChildren(h('div', { class: 'layout' }, h('div', {}, pagesEl), side));
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side));
 
   async function load(f) {
     if (!f) return;

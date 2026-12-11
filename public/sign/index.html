@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
-<body>
+<body class="signing">
   <header class="top">
     <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Document signing</span>
   </header>
@@ -45,26 +45,33 @@ async function main() {
   if (!res.ok) return error(doc.error || 'Something went wrong.');
   document.title = `Sign: ${doc.title} · Andrew Daniels Design`;
   if (doc.status === 'completed') return doneView(doc);
+  if (doc.status === 'draft') return error(`${doc.sender.name} hasn't finished preparing this document yet. Please check back soon.`);
 
   const values = {};
   let sigPng = null;
+  const mobile = matchMedia('(max-width: 760px)');
 
   const pagesEl = h('div', { class: 'pages' });
   const pad = signaturePad();
-  const nameIn = h('input', { type: 'text', autocomplete: 'name', value: doc.signer.name, oninput: () => { pad.setName(nameIn.value.trim()); refresh(); } });
+  const nameIn = h('input', { type: 'text', autocomplete: 'name', value: doc.signer.name, oninput: () => { pad.setName(nameIn.value.trim()); if (sigPng) { sigPng = null; adoptBtn.textContent = 'Adopt signature'; } refresh(); } });
   pad.setName(doc.signer.name);
   const consent = h('input', { type: 'checkbox', onchange: () => refresh() });
   const signBtn = h('button', { class: 'btn block', type: 'button', disabled: true, onclick: submit }, 'Sign document');
-  const adoptBtn = h('button', { class: 'btn ghost block', type: 'button', onclick: adopt }, 'Adopt signature');
+  const adoptBtn = h('button', { class: 'btn ghost block', type: 'button', onclick: () => adopt() }, 'Adopt signature');
   const status = h('div');
   const progress = h('p', { class: 'small', style: 'margin:8px 0 0;text-align:center' });
+  const barText = h('span', { class: 'small' });
+  const barBtn = h('button', { class: 'btn', type: 'button', onclick: () => toggle() }, 'Sign');
+  const scrim = h('div', { class: 'scrim', hidden: true, onclick: () => toggle(false) });
 
   const side = h('aside', { class: 'side' },
+    h('div', { class: 'sheet-bar', onclick: (e) => { if (e.target !== barBtn) toggle(); } },
+      h('div', { class: 'grow' }, h('strong', {}, doc.title), barText), barBtn),
     h('div', { class: 'card' },
       h('h1', {}, doc.title),
       h('p', { class: 'muted' }, `From ${doc.sender.name} for ${doc.signer.name}`),
       doc.message ? h('p', { style: 'white-space:pre-wrap;border-left:3px solid var(--line);padding-left:12px;font-size:14px' }, doc.message) : null,
-      h('p', { class: 'small' }, 'Read the whole document, then adopt your signature and click each highlighted field.')),
+      h('p', { class: 'small', style: 'margin:0' }, 'Read the whole document, adopt your signature, then agree and sign.')),
     h('div', { class: 'card' },
       h('h2', {}, '1. Adopt your signature'),
       h('label', { class: 'f' }, 'Full legal name', nameIn),
@@ -75,13 +82,20 @@ async function main() {
       h('label', { class: 'check' }, consent, h('span', {}, doc.consent)),
       signBtn, progress, status));
 
-  app.replaceChildren(h('div', { class: 'layout' }, h('div', {}, pagesEl), side));
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side), scrim);
+
+  function toggle(open = !side.classList.contains('open')) {
+    side.classList.toggle('open', open);
+    scrim.hidden = !open || !mobile.matches;
+    barBtn.textContent = open ? 'Close' : 'Sign';
+    if (open) side.scrollTop = 0;
+  }
 
   const pdfRes = await fetch(api('pdf'));
   if (!pdfRes.ok) return error('Could not load the PDF.');
   const pages = await renderPdf(new Uint8Array(await pdfRes.arrayBuffer()), pagesEl);
 
-  // Overlay the signer's fields.
+  // Overlay the signer's fields. Signature, name and date fill in once a signature is adopted.
   const boxes = doc.fields.map((f) => {
     const box = h('div', { class: 'field todo', title: TYPE_LABEL[f.type] });
     Object.assign(box.style, { left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%' });
@@ -95,11 +109,7 @@ async function main() {
       box.classList.remove('todo');
       box.append(input);
     } else {
-      box.addEventListener('click', () => {
-        if (!sigPng && !adopt()) return;
-        box.dataset.filled = '1';
-        refresh();
-      });
+      box.addEventListener('click', () => { if (!sigPng) toggle(true); });
     }
   }
 
@@ -118,15 +128,19 @@ async function main() {
     let left = 0;
     for (const { f, box } of boxes) {
       if (f.type === 'text') { if (!values[f.index]?.trim()) left++; continue; }
-      const filled = box.dataset.filled && sigPng;
-      box.classList.toggle('todo', !filled);
-      box.classList.toggle('done', !!filled);
-      if (!filled) { left++; box.replaceChildren(f.type === 'signature' ? 'Sign here' : TYPE_LABEL[f.type]); continue; }
+      box.classList.toggle('todo', !sigPng);
+      box.classList.toggle('done', !!sigPng);
+      if (!sigPng) { box.replaceChildren(f.type === 'signature' ? 'Sign here' : TYPE_LABEL[f.type]); continue; }
       if (f.type === 'signature') box.replaceChildren(h('img', { src: sigPng, alt: 'Your signature' }));
       else if (f.type === 'name') box.replaceChildren(nameIn.value.trim());
       else box.replaceChildren(today());
     }
-    progress.textContent = left ? `${left} field${left > 1 ? 's' : ''} left to complete` : 'All fields complete';
+    const steps = [];
+    if (!sigPng) steps.push('adopt your signature');
+    if (left) steps.push(`fill ${left} field${left > 1 ? 's' : ''}`);
+    if (!consent.checked) steps.push('agree to sign electronically');
+    progress.textContent = steps.length ? `To finish: ${steps.join(', ')}` : 'Ready to sign';
+    barText.textContent = sigPng && !left ? (consent.checked ? 'Ready to sign' : 'Agree to finish') : `${doc.fields.length} field${doc.fields.length === 1 ? '' : 's'} to sign`;
     signBtn.disabled = !!left || !consent.checked || !sigPng;
   }
   refresh();
@@ -143,6 +157,7 @@ async function main() {
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || 'Signing failed.');
       window.scrollTo(0, 0);
+      scrim.remove();
       doneView(doc, out.emailed);
     } catch (e) {
       status.replaceChildren(h('div', { class: 'msg err' }, e.message));

@@ -103,27 +103,21 @@ async function create(req, context) {
   const s = sender();
   const now = new Date().toISOString();
   // Stamp Andrew's own fields now, so the signer sees (and agrees to) the countersigned document.
-  const senderFields = fields.map((f, i) => [f, i]).filter(([f]) => f.role === 'sender');
-  if (senderFields.length) {
-    const values = {};
-    let sigPng;
-    for (const [f, i] of senderFields) {
-      if (f.type === 'signature') {
-        try { sigPng ??= dataUrlToBytes(data.senderSignature); } catch { return fail('Draw your signature first.'); }
-        values[i] = { signaturePng: sigPng };
-      } else if (f.type === 'name') values[i] = { text: s.name };
-      else if (f.type === 'date') values[i] = { text: fmtDate(now) };
-      else values[i] = { text: f.value || '' };
-    }
-    await stampFields(pdf, fields, values);
+  // With no signature yet (e.g. a document prepared for him), it waits as a draft until he adds it.
+  const needsSig = fields.some((f) => f.role === 'sender' && f.type === 'signature');
+  let sigPng = null;
+  if (needsSig && data.senderSignature) {
+    try { sigPng = dataUrlToBytes(data.senderSignature); } catch { return fail('Draw your signature first.'); }
   }
+  const draft = needsSig && !sigPng;
+  if (!draft) await stampSender(pdf, fields, sigPng, s, now);
   const sent = await pdf.save();
 
   const { ip, ua } = who(req, context);
   const meta = {
     id: newId(), token: newToken(), title, signer, sender: s,
     message: String(data.message || '').slice(0, 2000),
-    fields, status: 'sent', createdAt: now,
+    fields, status: draft ? 'draft' : 'sent', createdAt: now,
     originalHash: sha256(original), sentHash: sha256(sent),
     events: [{ at: now, label: `Prepared by ${s.name} <${s.email}>`, ip, ua }],
   };
@@ -133,13 +127,55 @@ async function create(req, context) {
   await saveMeta(meta);
 
   const origin = new URL(req.url).origin;
-  if (data.emailSigner) {
+  if (data.emailSigner && !draft) {
     await emailSigner(origin, meta);
     meta.emailedAt = new Date().toISOString();
     meta.events.push({ at: meta.emailedAt, label: `Signing link emailed to ${signer.email}` });
     await saveMeta(meta);
   }
-  return json({ id: meta.id, url: signUrl(origin, meta), emailed: !!data.emailSigner });
+  return json({ id: meta.id, url: signUrl(origin, meta), emailed: !!data.emailSigner && !draft, draft });
+}
+
+async function stampSender(pdf, fields, sigPng, s, now) {
+  const values = {};
+  for (const [i, f] of fields.entries()) {
+    if (f.role !== 'sender') continue;
+    if (f.type === 'signature') values[i] = { signaturePng: sigPng };
+    else if (f.type === 'name') values[i] = { text: s.name };
+    else if (f.type === 'date') values[i] = { text: fmtDate(now) };
+    else values[i] = { text: f.value || '' };
+  }
+  await stampFields(pdf, fields, values);
+}
+
+/** Andrew adds his signature to a draft, which makes it ready for the signer. */
+async function countersign(req, context) {
+  const body = await req.json().catch(() => ({}));
+  const meta = validId(body.id) && (await store().get(`${body.id}/meta.json`, { type: 'json' }));
+  if (!meta) return fail('Not found.', 404);
+  if (meta.status !== 'draft') return fail('This document already has your signature.');
+  let sigPng;
+  try { sigPng = dataUrlToBytes(body.signature); } catch { return fail('Draw your signature first.'); }
+  const st = store();
+  const original = new Uint8Array(await st.get(`${meta.id}/original.pdf`, { type: 'arrayBuffer' }));
+  if (sha256(original) !== meta.originalHash) return fail('Document integrity check failed.', 500);
+  const now = new Date().toISOString();
+  const pdf = await PDFDocument.load(original);
+  await stampSender(pdf, meta.fields, sigPng, meta.sender, now);
+  const sent = await pdf.save();
+  await st.set(`${meta.id}/sent.pdf`, sent);
+  const { ip, ua } = who(req, context);
+  meta.sentHash = sha256(sent);
+  meta.status = 'sent';
+  meta.events.push({ at: now, label: `Signed by ${meta.sender.name} <${meta.sender.email}>`, ip, ua });
+  await saveMeta(meta);
+  if (body.emailSigner) {
+    await emailSigner(new URL(req.url).origin, meta);
+    meta.emailedAt = new Date().toISOString();
+    meta.events.push({ at: meta.emailedAt, label: `Signing link emailed to ${meta.signer.email}` });
+    await saveMeta(meta);
+  }
+  return json({ ok: true, emailed: !!body.emailSigner });
 }
 
 async function list() {
@@ -160,6 +196,7 @@ async function sendLink(req) {
   const { id } = await req.json();
   const meta = validId(id) && (await store().get(`${id}/meta.json`, { type: 'json' }));
   if (!meta) return fail('Not found.', 404);
+  if (meta.status === 'draft') return fail('Add your signature first.');
   if (meta.status !== 'sent') return fail('Already signed.');
   await emailSigner(new URL(req.url).origin, meta);
   meta.emailedAt = new Date().toISOString();
@@ -215,6 +252,7 @@ async function sign(req, context) {
   const body = await req.json().catch(() => ({}));
   const meta = await loadDoc(body.d, body.t);
   if (!meta) return fail('This signing link is invalid.', 404);
+  if (meta.status === 'draft') return fail("This document isn't ready to sign yet.", 409);
   if (meta.status !== 'sent') return fail('This document has already been signed.', 409);
   if (body.consent !== true) return fail('Please agree to sign electronically.');
 
@@ -296,6 +334,7 @@ export default async (req, context) => {
     if (req.method === 'GET' && route === 'list') return await list();
     if (req.method === 'POST' && route === 'create') return await create(req, context);
     if (req.method === 'POST' && route === 'send') return await sendLink(req);
+    if (req.method === 'POST' && route === 'countersign') return await countersign(req, context);
     if (req.method === 'POST' && route === 'delete') return await remove(req);
     return fail('Not found.', 404);
   } catch (e) {
