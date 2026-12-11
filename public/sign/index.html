@@ -80,7 +80,7 @@ function doneView(doc, emailed) {
 }
 
 function confetti(from, layer) {
-  const colors = ['#101416', '#d45509', '#2563eb', '#14804a', '#f2b705', '#e3e8ec'];
+  const colors = ['#101416', '#d45509', '#2563eb', '#249689', '#f2b705', '#e3e8ec'];
   const box = layer.getBoundingClientRect(), o = from.getBoundingClientRect();
   const x0 = o.left - box.left + o.width / 2, y0 = o.top - box.top + o.height / 2;
   for (let i = 0; i < 42; i++) {
@@ -239,7 +239,7 @@ async function main() {
     const left = todo().length;
     const label = !sigPng ? 'Start' : left ? 'Next' : 'Finish';
     actBtn.textContent = barBtn.textContent = label;
-    actBtn.classList.toggle('finish', label === 'Finish'); barBtn.classList.toggle('finish', label === 'Finish');
+    for (const b of [actBtn, barBtn]) { b.classList.toggle('finish', label === 'Finish'); b.classList.toggle('next', label === 'Next'); }
     progress.textContent = !sigPng ? 'Adopt your signature, then click each Sign tag.'
       : left ? `${total - left} of ${total} done. Click Next to go to the next one.` : 'All set. Click Finish to sign the document.';
     barText.textContent = !sigPng ? `${total} to sign · Details` : left ? `${total - left} of ${total} done · Details` : 'Ready to finish · Details';
