@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Signing · Andrew Daniels Design</title>
+  <link rel="icon" type="image/png" href="/sign/favicon-64.png">
+  <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
+  <link rel="stylesheet" href="/sign/esign.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Signing admin</span>
+    <span class="spacer"></span>
+    <button class="btn ghost sm" id="newBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>New document</button>
+    <button class="btn ghost sm" id="outBtn" style="color:#fff;border-color:rgba(255,255,255,.25)" hidden>Lock</button>
+  </header>
+  <main class="wrap" id="app"></main>
+
+<script type="module">
+import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
+
+const app = $('#app');
+let pw = sessionStorage.getItem('esign-pw') || '';
+const api = async (path, opts = {}) => {
+  const res = await fetch(`/api/esign/${path}`, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${pw}` } });
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error('Wrong password.');
+  if (!res.ok) throw new Error(out.error || `Request failed (${res.status})`);
+  return out;
+};
+const copy = (text, btn) => navigator.clipboard.writeText(text).then(() => { const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = o), 1200); });
+const signLink = (doc) => `${location.origin}/sign/?d=${doc.id}&t=${doc.token}`;
+
+$('#newBtn').onclick = () => editor();
+$('#outBtn').onclick = () => lock();
+
+function lock() {
+  pw = ''; sessionStorage.removeItem('esign-pw');
+  $('#newBtn').hidden = $('#outBtn').hidden = true;
+  const input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
+  const msg = h('div');
+  const form = h('form', { class: 'card', style: 'max-width:360px;width:100%', onsubmit: async (e) => {
+    e.preventDefault();
+    pw = input.value;
+    try { await api('list'); sessionStorage.setItem('esign-pw', pw); home(); }
+    catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); pw = ''; }
+  } }, h('img', { src: '/sign/icon-256.png', alt: '', style: 'width:48px;height:48px;border-radius:12px;margin-bottom:12px' }), h('h1', {}, 'Andrew Daniels Design'), h('p', { class: 'muted' }, 'Signing admin. Only Andrew can send documents.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Unlock'), msg);
+  app.replaceChildren(h('div', { class: 'center' }, form));
+  input.focus();
+}
+
+async function home() {
+  $('#newBtn').hidden = $('#outBtn').hidden = false;
+  app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  let docs;
+  try { docs = await api('list'); } catch (e) { return; }
+  const rows = docs.map((doc) => {
+    const copyBtn = h('button', { class: 'btn ghost sm', onclick: (e) => copy(signLink(doc), e.target) }, 'Copy link');
+    const actions = h('div', { class: 'row-actions' });
+    if (doc.status === 'completed') actions.append(h('a', { class: 'btn sm', href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}&download=1` }, 'Signed PDF'));
+    else {
+      actions.append(
+        h('a', { class: 'btn ghost sm', href: signLink(doc) + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview'),
+        copyBtn,
+        h('button', { class: 'btn sm', onclick: async (e) => {
+          if (!confirm(`Email the signing link to ${doc.signer.email}?`)) return;
+          e.target.disabled = true;
+          try { await api('send', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); home(); } catch (err) { alert(err.message); e.target.disabled = false; }
+        } }, doc.emailedAt ? 'Resend' : 'Email signer'));
+    }
+    actions.append(h('button', { class: 'btn ghost sm', title: 'Delete', onclick: async () => {
+      if (!confirm(`Delete "${doc.title}" and its files? This can't be undone.`)) return;
+      await api('delete', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); home();
+    } }, '✕'));
+    return h('tr', {},
+      h('td', {}, h('strong', {}, doc.title), h('div', { class: 'small' }, new Date(doc.createdAt).toLocaleString())),
+      h('td', {}, doc.signer.name, h('div', { class: 'small' }, doc.signer.email)),
+      h('td', {}, h('span', { class: `pill ${doc.status}` }, doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet')),
+      h('td', {}, actions));
+  });
+  app.replaceChildren(h('div', { class: 'card' },
+    h('h1', { style: 'margin-bottom:16px' }, 'Documents'),
+    docs.length ? h('table', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Signer'), h('th', {}, 'Status'), h('th', {})), rows)
+      : h('p', { class: 'muted' }, 'Nothing sent yet. Click "New document" to upload a PDF.')));
+}
+
+function editor() {
+  let file = null, tool = null, pages = [];
+  const fields = []; // { page, x, y, w, h, type, role, label, value, el }
+  const pagesEl = h('div', { class: 'pages' });
+  const fileIn = h('input', { type: 'file', accept: 'application/pdf', hidden: true, onchange: () => load(fileIn.files[0]) });
+  const drop = h('div', { class: 'drop', onclick: () => fileIn.click() }, h('strong', {}, 'Choose a PDF'), h('div', { class: 'small' }, 'or drop it here · up to 5 MB'));
+  drop.addEventListener('dragover', (e) => e.preventDefault());
+  drop.addEventListener('drop', (e) => { e.preventDefault(); load(e.dataTransfer.files[0]); });
+  pagesEl.append(drop, fileIn);
+
+  const title = h('input', { type: 'text', placeholder: 'e.g. Lithary MSA + SOW' });
+  const sName = h('input', { type: 'text', placeholder: 'Full name' });
+  const sEmail = h('input', { type: 'email', placeholder: 'name@company.com' });
+  const message = h('textarea', { placeholder: 'Optional note in the email' });
+  const emailNow = h('input', { type: 'checkbox' });
+  const status = h('div');
+  const pad = signaturePad({ typedName: 'Andrew Daniels' });
+  pad.setName('Andrew Daniels');
+  const myPad = h('div', { class: 'card', hidden: true }, h('h2', {}, 'Your signature'), h('p', { class: 'small' }, 'Used in your blue signature fields. These are stamped before the link is sent.'), pad.el);
+
+  const toolBtns = [];
+  const mkTool = (role, type) => {
+    const b = h('button', { type: 'button', class: `tool ${role}`, onclick: () => setTool(tool?.b === b ? null : { role, type, b }) }, h('span', { class: 'dot' }), TYPE_LABEL[type]);
+    toolBtns.push(b); return b;
+  };
+  function setTool(t) {
+    tool = t;
+    toolBtns.forEach((b) => b.classList.toggle('on', b === t?.b));
+    pagesEl.classList.toggle('placing', !!t);
+  }
+
+  const createBtn = h('button', { class: 'btn block', type: 'button', onclick: submit }, 'Create signing link');
+  const side = h('aside', { class: 'side' },
+    h('div', { class: 'card' },
+      h('h2', {}, 'Details'),
+      h('label', { class: 'f' }, 'Document title', title),
+      h('label', { class: 'f' }, 'Signer name', sName),
+      h('label', { class: 'f' }, 'Signer email', sEmail),
+      h('label', { class: 'f' }, 'Message', message)),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Fields'),
+      h('p', { class: 'small' }, 'Pick a field, then click on the page to place it. Drag to move, use the corner to resize.'),
+      h('div', { class: 'small', style: 'margin:10px 0 6px;color:var(--signer);font-weight:600' }, 'Signer fills in'),
+      h('div', { class: 'tools' }, ['signature', 'name', 'date', 'text'].map((t) => mkTool('signer', t))),
+      h('div', { class: 'small', style: 'margin:12px 0 6px;color:var(--sender);font-weight:600' }, 'You (filled now)'),
+      h('div', { class: 'tools' }, ['signature', 'name', 'date', 'text'].map((t) => mkTool('sender', t)))),
+    myPad,
+    h('div', { class: 'card' },
+      h('label', { class: 'check' }, emailNow, h('span', {}, 'Email the signing link to the signer now. Leave this off to preview first; you can email it from the list later.')),
+      createBtn, status));
+
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', {}, pagesEl), side));
+
+  async function load(f) {
+    if (!f) return;
+    if (f.type !== 'application/pdf') return status.replaceChildren(h('div', { class: 'msg err' }, 'That isn\'t a PDF.'));
+    if (f.size > 5 * 1024 * 1024) return status.replaceChildren(h('div', { class: 'msg err' }, 'PDF must be under 5 MB.'));
+    file = f;
+    if (!title.value) title.value = f.name.replace(/\.pdf$/i, '');
+    fields.length = 0;
+    pages = await renderPdf(new Uint8Array(await f.arrayBuffer()), pagesEl);
+    pages.forEach((p, i) => p.addEventListener('pointerdown', (e) => {
+      if (!tool || e.target !== p.querySelector('canvas')) return;
+      const r = p.getBoundingClientRect();
+      const size = { signature: [0.28, 0.05], name: [0.25, 0.03], date: [0.18, 0.03], text: [0.25, 0.03] }[tool.type];
+      const x = Math.min(1 - size[0], Math.max(0, (e.clientX - r.left) / r.width - size[0] / 2));
+      const y = Math.min(1 - size[1], Math.max(0, (e.clientY - r.top) / r.height - size[1] / 2));
+      addField({ page: i, x, y, w: size[0], h: size[1], type: tool.type, role: tool.role });
+      setTool(null);
+    }));
+  }
+
+  function addField(f) {
+    const el = h('div', { class: `field ${f.role}` });
+    const place = () => Object.assign(el.style, { left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%' });
+    place();
+    if (f.type === 'text') {
+      const input = h('input', { type: 'text', placeholder: f.role === 'sender' ? 'Your text' : 'Label (e.g. Title)',
+        oninput: () => { if (f.role === 'sender') f.value = input.value; else f.label = input.value; } });
+      input.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.append(input);
+    } else {
+      el.append(f.role === 'sender' ? (f.type === 'name' ? 'Andrew Daniels' : f.type === 'date' ? today() : 'Your signature') : `Signer ${TYPE_LABEL[f.type].toLowerCase()}`);
+    }
+    const x = h('button', { type: 'button', class: 'x', title: 'Remove', onclick: () => { el.remove(); fields.splice(fields.indexOf(f), 1); sync(); } });
+    x.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const rs = h('div', { class: 'rs' });
+    el.append(x, rs);
+    drag(el, f, place, false);
+    drag(rs, f, place, true);
+    pages[f.page].append(el);
+    fields.push(f);
+    sync();
+  }
+
+  function drag(handle, f, place, resize) {
+    handle.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); e.preventDefault();
+      const r = pages[f.page].getBoundingClientRect();
+      const start = { x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, fw: f.w, fh: f.h };
+      const move = (ev) => {
+        const dx = (ev.clientX - start.x) / r.width, dy = (ev.clientY - start.y) / r.height;
+        if (resize) { f.w = Math.min(1 - f.x, Math.max(0.03, start.fw + dx)); f.h = Math.min(1 - f.y, Math.max(0.012, start.fh + dy)); }
+        else { f.x = Math.min(1 - f.w, Math.max(0, start.fx + dx)); f.y = Math.min(1 - f.h, Math.max(0, start.fy + dy)); }
+        place();
+      };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+
+  function sync() { myPad.hidden = !fields.some((f) => f.role === 'sender' && f.type === 'signature'); }
+
+  async function submit() {
+    status.replaceChildren();
+    const err = (m) => status.replaceChildren(h('div', { class: 'msg err' }, m));
+    if (!file) return err('Choose a PDF first.');
+    if (!fields.some((f) => f.role === 'signer' && f.type === 'signature')) return err('Place at least one signer signature field.');
+    let senderSignature;
+    if (!myPad.hidden) { senderSignature = pad.toPng(); if (!senderSignature) return err('Draw or type your signature.'); }
+    if (emailNow.checked && !confirm(`Email the signing link to ${sEmail.value} now?`)) return;
+    const data = {
+      title: title.value, signer: { name: sName.value, email: sEmail.value }, message: message.value,
+      emailSigner: emailNow.checked, senderSignature,
+      fields: fields.map(({ page, x, y, w, h, type, role, label, value }) => ({ page, x, y, w, h, type, role, label, value })),
+    };
+    const body = new FormData();
+    body.append('pdf', file);
+    body.append('data', JSON.stringify(data));
+    createBtn.disabled = true; createBtn.textContent = 'Creating…';
+    try {
+      const out = await api('create', { method: 'POST', body });
+      const link = h('input', { type: 'text', readonly: true, value: out.url });
+      const cb = h('button', { class: 'btn sm', type: 'button', onclick: (e) => copy(out.url, e.target) }, 'Copy');
+      status.replaceChildren(h('div', { class: 'msg ok' },
+        out.emailed ? `Emailed to ${sEmail.value}.` : 'Link created. Not emailed yet.',
+        h('div', { class: 'linkbox' }, link, cb),
+        h('div', { style: 'margin-top:8px' }, h('a', { href: out.url + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back to list'))));
+      createBtn.textContent = 'Created';
+    } catch (e) { err(e.message); createBtn.disabled = false; createBtn.textContent = 'Create signing link'; }
+  }
+}
+
+pw ? home() : lock();
+</script>
+</body>
+</html>

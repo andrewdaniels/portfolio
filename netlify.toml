@@ -30,3 +30,10 @@
   for = "/media/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# E-signature tool (netlify/functions/esign.mjs): keep it out of search engines
+[[headers]]
+  for = "/sign/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
