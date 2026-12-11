@@ -2,6 +2,11 @@
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-500.woff2') format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-700.woff2') format('woff2');font-weight:700;font-display:swap}
 
+@font-face{font-family:'Sig Great Vibes';src:url('/sign/fonts/great-vibes.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Mrs Saint Delafield';src:url('/sign/fonts/mrs-saint-delafield.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Allura';src:url('/sign/fonts/allura.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Dancing Script';src:url('/sign/fonts/dancing-script.woff2') format('woff2');font-display:block}
+
 :root {
   --ink: #101416; --soft: #626669; --faint: #8d9296; --line: #e3e8eb;
   --page: #f1f4f8; --bg: #fff; --surface: #f1f3f5;
@@ -114,24 +119,6 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
 .date-note strong { color: var(--ink); font-weight: 500; }
 .field .date-preview { opacity: .7; font-weight: 500; white-space: nowrap; }
 
-/* Snackbar */
-.toast { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: min(420px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: flex-start;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 14px 18px;
-  box-shadow: 0 1px 2px rgba(16,20,22,.06), 0 12px 32px -8px rgba(16,20,22,.22);
-  opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .25s var(--ease, ease); }
-.toast.show { opacity: 1; transform: none; }
-.toast svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
-.toast-icon { color: var(--soft); margin-top: 1px; flex: none; }
-.toast-body { flex: 1; min-width: 0; }
-.toast-title { margin: 0 0 4px; font-weight: 500; font-size: 15px; color: var(--ink); }
-.toast-text { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: var(--soft); }
-.toast-actions { display: flex; gap: 16px; align-items: center; }
-.toast-actions button, .toast-x { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; font-size: 14px; }
-.toast-dismiss { color: var(--faint); }
-.toast-go { color: var(--ink); font-weight: 500; display: inline-flex; align-items: center; gap: 2px; }
-.toast-go svg { width: 16px; height: 16px; }
-.toast-x { color: var(--faint); flex: none; }
-
 /* ---------- Mobile ---------- */
 .sheet-bar { display: none; }
 @media (max-width: 760px) {
@@ -167,9 +154,6 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
   .signing .sheet-bar strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .signing .sheet-bar .btn { flex: none; padding: 10px 18px; }
   .signing .side .card { margin-bottom: 8px; min-width: 0; }
-  .scrim { display: none !important; }
-  /* Snackbar sits at the bottom of the document card, just above the Sign bar. */
-  .signing .toast { left: 16px; right: 16px; width: auto; bottom: calc(76px + 8px + env(safe-area-inset-bottom)); }
   .linkbox input { min-width: 0; }
   h1 { overflow-wrap: anywhere; }
 
@@ -249,3 +233,57 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
 @media (max-width: 760px) { .top .dl-top .dl-long { display: none; } }
 .is-done { overflow-x: clip; }
 .dl-long { white-space: pre; }
+
+/* ---------- Signature styles ---------- */
+.sig-styles { display: grid; gap: 6px; }
+.sig-style { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; overflow: hidden; }
+.sig-style:hover { border-color: #c9d0d4; }
+.sig-style.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.sig-style-dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #c9d0d4; flex: none; }
+.sig-style.on .sig-style-dot { border: 5px solid var(--ink); }
+.sig-style-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; color: var(--ink); }
+
+/* ---------- Adopt dialog ---------- */
+dialog.adopt { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 0; border-radius: 16px; color: var(--ink);
+  box-shadow: 0 24px 64px -16px rgba(16,20,22,.35); display: none; flex-direction: column; overflow: hidden; }
+dialog.adopt[open] { display: flex; animation: dlg-in .28s cubic-bezier(.2,.8,.2,1); }
+dialog.adopt::backdrop { background: rgba(16,20,22,.4); backdrop-filter: blur(2px); }
+.adopt-head { padding: 22px 24px 4px; }
+.adopt-head h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; }
+.adopt-head .muted { margin: 0; }
+.adopt-body { padding: 16px 24px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.adopt-body:focus, dialog.adopt:focus { outline: none; }
+.adopt-foot { padding: 4px 24px 20px; border-top: 1px solid var(--line); }
+.adopt-foot .check { font-size: 12px; margin: 12px 0 14px; }
+.adopt-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.pdf-page { container-type: inline-size; }
+.signing .field { white-space: nowrap; font-size: clamp(8px, 1.25cqw, 12px); }
+.signing .field.auto, .signing .field.done { overflow: visible; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+/* ---------- Fields while signing ---------- */
+.signing .field { border-color: transparent; background: transparent; }
+.signing .field.sign-tag { cursor: pointer; border: 1.5px solid var(--signer); background: color-mix(in oklab, var(--signer) 12%, transparent); animation: pulse 1.6s ease-in-out infinite; }
+.signing .field .tag { display: inline-flex; align-items: center; gap: 4px; background: var(--signer); color: #fff; font-weight: 700; font-size: 11px; padding: 2px 8px 2px 6px; border-radius: 99px; box-shadow: 0 2px 6px -2px rgba(212,85,9,.6); }
+.signing .field .tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.signing .field.current { outline: 2px solid var(--signer); outline-offset: 3px; }
+.signing .field.done { cursor: pointer; animation: none; }
+.signing .field.done img { animation: stamp .35s ease-out; }
+.signing .field.auto { color: var(--soft); border: 1px dashed #c9d0d4; }
+.signing .field.text { border: 1.5px solid var(--signer); background: color-mix(in oklab, var(--signer) 6%, transparent); }
+.signing .field.text:not(.need) { border-color: transparent; background: transparent; }
+@keyframes stamp { from { opacity: 0; transform: scale(1.15); } }
+.my-sig-img { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; height: 72px; display: flex; align-items: center; margin-bottom: 8px; }
+.my-sig-img img { max-height: 100%; max-width: 100%; object-fit: contain; }
+.link-btn { appearance: none; border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; font-size: 13px; cursor: pointer; }
+.btn.finish { background: var(--ok); }
+
+@media (max-width: 760px) {
+  dialog.adopt { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  dialog.adopt[open] { animation: sheet-in .3s cubic-bezier(.2,.8,.2,1); }
+  .adopt-head { padding: 20px 16px 0; }
+  .adopt-body { padding: 14px 16px 6px; }
+  .adopt-foot { padding: 0 16px calc(14px + env(safe-area-inset-bottom)); }
+  .adopt-btns .btn { flex: 1; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+}

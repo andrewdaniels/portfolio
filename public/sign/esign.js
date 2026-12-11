@@ -35,54 +35,59 @@ export async function renderPdf(data, container) {
   return pages;
 }
 
-/** A small draw-or-type signature pad. Returns { el, toPng(), isEmpty(), setName(name) }. */
+/** Typed signature styles. The fonts are self-hosted in /sign/fonts (see esign.css). */
+export const SIG_STYLES = [
+  { id: 'vibes', family: 'Sig Great Vibes', size: 1 },
+  { id: 'delafield', family: 'Sig Mrs Saint Delafield', size: 1.1 },
+  { id: 'allura', family: 'Sig Allura', size: 1.05 },
+  { id: 'dancing', family: 'Sig Dancing Script', size: 0.95 },
+];
+export const fontsReady = Promise.all(SIG_STYLES.map((st) => document.fonts.load(`64px "${st.family}"`).catch(() => null)));
+
+/**
+ * Signature pad: pick a typed style or draw one.
+ * Returns { el, toPng(), isEmpty(), setName(name) }.
+ */
 export function signaturePad({ typedName = '' } = {}) {
-  let mode = 'draw', drawn = false, name = typedName;
-  const canvas = h('canvas', { class: 'sig-canvas', width: 1200, height: 360, 'aria-label': 'Signature area' });
+  let mode = 'type', drawn = false, name = typedName, style = SIG_STYLES[0];
+  const canvas = h('canvas', { class: 'sig-canvas', width: 1200, height: 360, 'aria-label': 'Draw your signature here' });
   const ctx = canvas.getContext('2d');
   const hint = h('div', { class: 'sig-hint' }, 'Draw your signature');
-  const tabs = h('div', { class: 'seg' },
-    h('button', { type: 'button', class: 'on', onclick: () => setMode('draw') }, 'Draw'),
-    h('button', { type: 'button', onclick: () => setMode('type') }, 'Type'),
-    h('button', { type: 'button', class: 'ghost', onclick: clear }, 'Clear'));
-  const el = h('div', { class: 'sig-pad' }, tabs, h('div', { class: 'sig-area' }, canvas, hint));
+  const clearBtn = h('button', { type: 'button', class: 'ghost', onclick: clear, hidden: true }, 'Clear');
+  const tabs = h('div', { class: 'seg', role: 'tablist' },
+    h('button', { type: 'button', class: 'on', role: 'tab', onclick: () => setMode('type') }, 'Choose a style'),
+    h('button', { type: 'button', role: 'tab', onclick: () => setMode('draw') }, 'Draw'),
+    clearBtn);
+  const options = SIG_STYLES.map((st) => {
+    const b = h('button', { type: 'button', class: 'sig-style', role: 'radio', 'aria-checked': String(st === style), onclick: () => pick(st) },
+      h('span', { class: 'sig-style-dot' }), h('span', { class: 'sig-style-name' }));
+    b.lastChild.style.fontFamily = `"${st.family}", cursive`;
+    b.lastChild.style.fontSize = `${30 * st.size}px`;
+    return b;
+  });
+  const typePane = h('div', { class: 'sig-styles', role: 'radiogroup', 'aria-label': 'Signature style' }, ...options);
+  const drawPane = h('div', { class: 'sig-area', hidden: true }, canvas, hint);
+  const el = h('div', { class: 'sig-pad' }, tabs, typePane, drawPane);
 
-  function clear() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawn = false;
-    if (mode === 'type') drawTyped();
-    hint.hidden = mode === 'type';
+  function paintNames() { options.forEach((b) => (b.lastChild.textContent = name || 'Your name')); }
+  function pick(st) {
+    style = st;
+    options.forEach((b, i) => { b.classList.toggle('on', SIG_STYLES[i] === st); b.setAttribute('aria-checked', String(SIG_STYLES[i] === st)); });
   }
+  function clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); drawn = false; hint.hidden = false; }
   function setMode(m) {
     mode = m;
-    tabs.children[0].classList.toggle('on', m === 'draw');
-    tabs.children[1].classList.toggle('on', m === 'type');
-    canvas.style.cursor = m === 'draw' ? 'crosshair' : 'default';
-    clear();
-  }
-  function drawTyped() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!name) { hint.hidden = false; hint.textContent = 'Type your name above'; return; }
-    hint.hidden = true;
-    let size = 150;
-    const font = (s) => `italic ${s}px "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", cursive`;
-    ctx.font = font(size);
-    while (ctx.measureText(name).width > canvas.width - 80 && size > 30) ctx.font = font((size -= 6));
-    ctx.fillStyle = '#101416';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(name, 40, canvas.height / 2);
+    tabs.children[0].classList.toggle('on', m === 'type');
+    tabs.children[1].classList.toggle('on', m === 'draw');
+    typePane.hidden = m !== 'type';
+    drawPane.hidden = clearBtn.hidden = m !== 'draw';
   }
   let last = null;
   const pos = (e) => {
     const r = canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
   };
-  canvas.addEventListener('pointerdown', (e) => {
-    if (mode !== 'draw') return;
-    canvas.setPointerCapture(e.pointerId);
-    last = pos(e);
-    hint.hidden = true;
-  });
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); last = pos(e); hint.hidden = true; });
   canvas.addEventListener('pointermove', (e) => {
     if (!last) return;
     const p = pos(e);
@@ -91,27 +96,40 @@ export function signaturePad({ typedName = '' } = {}) {
     last = p; drawn = true;
   });
   ['pointerup', 'pointercancel'].forEach((t) => canvas.addEventListener(t, () => (last = null)));
+  pick(style); paintNames();
 
-  if (typedName) setMode('type');
+  /** Crop a canvas to its ink and return a PNG data URL. */
+  function cropped(c) {
+    const g = c.getContext('2d'), { width, height } = c;
+    const px = g.getImageData(0, 0, width, height).data;
+    let x0 = width, y0 = height, x1 = 0, y1 = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (px[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 <= x0) return null;
+    const pad = 12;
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(width, x1 + pad); y1 = Math.min(height, y1 + pad);
+    const out = h('canvas', { width: x1 - x0, height: y1 - y0 });
+    out.getContext('2d').drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+    return out.toDataURL('image/png');
+  }
 
   return {
     el,
     isEmpty: () => (mode === 'draw' ? !drawn : !name),
-    setName(n) { name = n; if (mode === 'type') drawTyped(); },
-    /** PNG cropped to the ink. */
+    setName(n) { name = n; paintNames(); },
+    /** PNG cropped to the ink, or null if there's nothing to sign with. */
     toPng() {
-      const { width, height } = canvas;
-      const px = ctx.getImageData(0, 0, width, height).data;
-      let x0 = width, y0 = height, x1 = 0, y1 = 0;
-      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-        if (px[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      }
-      if (x1 <= x0) return null;
-      const pad = 12;
-      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(width, x1 + pad); y1 = Math.min(height, y1 + pad);
-      const out = h('canvas', { width: x1 - x0, height: y1 - y0 });
-      out.getContext('2d').drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
-      return out.toDataURL('image/png');
+      if (mode === 'draw') return drawn ? cropped(canvas) : null;
+      if (!name) return null;
+      const c = h('canvas', { width: 1400, height: 360 }), g = c.getContext('2d');
+      let size = 150 * style.size;
+      const font = () => `${size}px "${style.family}", cursive`;
+      g.font = font();
+      while (g.measureText(name).width > c.width - 120 && size > 30) { size -= 6; g.font = font(); }
+      g.fillStyle = '#101416'; g.textBaseline = 'middle';
+      g.fillText(name, 60, c.height / 2);
+      return cropped(c);
     },
   };
 }
