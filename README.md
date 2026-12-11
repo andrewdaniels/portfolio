@@ -34,3 +34,12 @@ npm run build    # outputs to dist/
 
 - Contact form submissions go to **Netlify Forms** (Netlify → Project → Forms).
 - Old Webflow URLs keep working. `/projects/<slug>` is unchanged, and `/project`, `/about` and `/contact` are handled (see `netlify.toml`).
+
+## E-signature tool
+
+A small signing tool lives at `/sign/admin` (Andrew only, password-protected). Upload a PDF, drop signature, name, date and text fields on it, and get a private signing link for the client at `/sign/?d=…&t=…`. When the client signs, the signed PDF (with a certificate page holding the audit trail) is emailed to both of you.
+
+- Code: `netlify/functions/esign.mjs` (API), `netlify/lib/esign.mjs` (PDF stamping, email), `public/sign/` (pages). Files are stored in Netlify Blobs (store `esign`).
+- Env vars (Netlify → Project configuration → Environment variables, scope Functions): `ESIGN_ADMIN_PASSWORD` (12+ characters), `ESIGN_SENDER_EMAIL` (your address), `RESEND_API_KEY`. Optional: `ESIGN_FROM_EMAIL` (default `Andrew Daniels <sign@mail.uncomn.co>`; must be on a domain verified in Resend) and `ESIGN_SENDER_NAME`.
+- Blue fields are yours: they're stamped with your signature, name or date before the link goes out. Orange fields are the signer's.
+- Audit trail: SHA-256 of the uploaded and sent PDFs, IP and browser for each view, consent and signature, and the signer's identity via the emailed link. The final file's SHA-256 is in the completion email.

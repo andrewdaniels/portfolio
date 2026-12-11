@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Review and sign</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/sign/esign.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Andrew Daniels</span><span class="sub">Document signing</span>
+  </header>
+  <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
+
+<script type="module">
+import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
+
+const app = $('#app');
+const q = new URLSearchParams(location.search);
+const d = q.get('d'), t = q.get('t');
+const api = (p) => `/api/esign/${p}?d=${encodeURIComponent(d)}&t=${encodeURIComponent(t)}`;
+
+function error(msg) {
+  app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' }, h('h1', {}, "Can't open this document"), h('p', { class: 'muted' }, msg))));
+}
+
+function doneView(doc, emailed) {
+  app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' },
+    h('div', { class: 'tick' }, '✓'),
+    h('h1', {}, 'Signed'),
+    h('p', { class: 'muted' }, `${doc.title} is fully signed.`,
+      emailed === false ? ' The email copy could not be sent, so please download it below.' : ` A copy has been emailed to ${doc.signer.email} and ${doc.sender.name}.`),
+    h('a', { class: 'btn', href: api('pdf') + '&download=1' }, 'Download signed PDF'),
+    h('p', { class: 'small', style: 'margin-top:12px' }, h('a', { href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser')))));
+}
+
+async function main() {
+  if (!d || !t) return error('This signing link is incomplete. Please use the full link from your email.');
+  const res = await fetch(api('doc') + (q.get('preview') ? '&preview=1' : ''));
+  const doc = await res.json().catch(() => ({}));
+  if (!res.ok) return error(doc.error || 'Something went wrong.');
+  document.title = `Sign: ${doc.title}`;
+  if (doc.status === 'completed') return doneView(doc);
+
+  const values = {};
+  let sigPng = null;
+
+  const pagesEl = h('div', { class: 'pages' });
+  const pad = signaturePad();
+  const nameIn = h('input', { type: 'text', autocomplete: 'name', value: doc.signer.name, oninput: () => { pad.setName(nameIn.value.trim()); refresh(); } });
+  pad.setName(doc.signer.name);
+  const consent = h('input', { type: 'checkbox', onchange: () => refresh() });
+  const signBtn = h('button', { class: 'btn block', type: 'button', disabled: true, onclick: submit }, 'Sign document');
+  const adoptBtn = h('button', { class: 'btn ghost block', type: 'button', onclick: adopt }, 'Adopt signature');
+  const status = h('div');
+  const progress = h('p', { class: 'small', style: 'margin:8px 0 0;text-align:center' });
+
+  const side = h('aside', { class: 'side' },
+    h('div', { class: 'card' },
+      h('h1', {}, doc.title),
+      h('p', { class: 'muted' }, `From ${doc.sender.name} for ${doc.signer.name}`),
+      doc.message ? h('p', { style: 'white-space:pre-wrap;border-left:3px solid var(--line);padding-left:12px;font-size:14px' }, doc.message) : null,
+      h('p', { class: 'small' }, 'Read the whole document, then adopt your signature and click each highlighted field.')),
+    h('div', { class: 'card' },
+      h('h2', {}, '1. Adopt your signature'),
+      h('label', { class: 'f' }, 'Full legal name', nameIn),
+      pad.el,
+      h('div', { style: 'margin-top:10px' }, adoptBtn)),
+    h('div', { class: 'card' },
+      h('h2', {}, '2. Agree and sign'),
+      h('label', { class: 'check' }, consent, h('span', {}, doc.consent)),
+      signBtn, progress, status));
+
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', {}, pagesEl), side));
+
+  const pdfRes = await fetch(api('pdf'));
+  if (!pdfRes.ok) return error('Could not load the PDF.');
+  const pages = await renderPdf(new Uint8Array(await pdfRes.arrayBuffer()), pagesEl);
+
+  // Overlay the signer's fields.
+  const boxes = doc.fields.map((f) => {
+    const box = h('div', { class: 'field todo', title: TYPE_LABEL[f.type] });
+    Object.assign(box.style, { left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%' });
+    pages[f.page]?.append(box);
+    return { f, box };
+  });
+  for (const { f, box } of boxes) {
+    if (f.type === 'text') {
+      const input = h('input', { type: 'text', placeholder: f.label || 'Type here', 'aria-label': f.label || 'Text field',
+        oninput: () => { values[f.index] = input.value; refresh(); } });
+      box.classList.remove('todo');
+      box.append(input);
+    } else {
+      box.addEventListener('click', () => {
+        if (!sigPng && !adopt()) return;
+        box.dataset.filled = '1';
+        refresh();
+      });
+    }
+  }
+
+  function adopt() {
+    status.replaceChildren();
+    if (!nameIn.value.trim()) { status.replaceChildren(h('div', { class: 'msg err' }, 'Type your full name first.')); return false; }
+    const png = pad.toPng();
+    if (!png) { status.replaceChildren(h('div', { class: 'msg err' }, 'Draw or type your signature first.')); pad.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
+    sigPng = png;
+    adoptBtn.textContent = 'Signature adopted ✓ (update)';
+    refresh();
+    return true;
+  }
+
+  function refresh() {
+    let left = 0;
+    for (const { f, box } of boxes) {
+      if (f.type === 'text') { if (!values[f.index]?.trim()) left++; continue; }
+      const filled = box.dataset.filled && sigPng;
+      box.classList.toggle('todo', !filled);
+      box.classList.toggle('done', !!filled);
+      if (!filled) { left++; box.replaceChildren(f.type === 'signature' ? 'Sign here' : TYPE_LABEL[f.type]); continue; }
+      if (f.type === 'signature') box.replaceChildren(h('img', { src: sigPng, alt: 'Your signature' }));
+      else if (f.type === 'name') box.replaceChildren(nameIn.value.trim());
+      else box.replaceChildren(today());
+    }
+    progress.textContent = left ? `${left} field${left > 1 ? 's' : ''} left to complete` : 'All fields complete';
+    signBtn.disabled = !!left || !consent.checked || !sigPng;
+  }
+  refresh();
+
+  async function submit() {
+    signBtn.disabled = true;
+    signBtn.textContent = 'Signing…';
+    status.replaceChildren();
+    try {
+      const res = await fetch('/api/esign/sign', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ d, t, consent: consent.checked, name: nameIn.value.trim(), signature: sigPng, values }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'Signing failed.');
+      window.scrollTo(0, 0);
+      doneView(doc, out.emailed);
+    } catch (e) {
+      status.replaceChildren(h('div', { class: 'msg err' }, e.message));
+      signBtn.textContent = 'Sign document';
+      refresh();
+    }
+  }
+}
+main().catch((e) => error(e.message));
+</script>
+</body>
+</html>
