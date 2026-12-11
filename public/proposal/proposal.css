@@ -197,7 +197,7 @@ p, li, td, h2, h3 { text-wrap: pretty; }
   .side { position: static; max-height: none; }
   .layout.owner .side { order: -1; }
   /* Phones and tablets: a bottom sheet over the section being discussed */
-  .c-panel { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(640px, 100vw); max-height: 62dvh; border-radius: 20px 20px 0 0; padding: 8px 18px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px -12px rgba(8,10,12,.35); animation: sheetIn .26s cubic-bezier(.2,.8,.2,1); }
+  .c-panel { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(640px, 100vw); max-height: 62dvh; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 20px 20px 0 0; padding: 8px 18px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px -12px rgba(8,10,12,.35); animation: sheetIn .26s cubic-bezier(.2,.8,.2,1); }
   @keyframes sheetIn { from { transform: translateY(100%); } }
   .c-grab { display: block; width: 36px; height: 4px; border-radius: 99px; background: var(--line-strong); margin: 0 auto 10px; }
   .c-scrim { background: rgba(8,10,12,.14); }

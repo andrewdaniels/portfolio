@@ -524,6 +524,6 @@ html[data-theme='dark'] .theme-toggle .sun { display: block; }
   .g-dot { display: none; }
   .dp-sel { flex: 1 1 100%; text-align: center; margin-bottom: 4px; }
   .tpl-list { grid-template-columns: 1fr 1fr; }
-  .dp-pop { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-width: none; }
+  .dp-pop { border-color: var(--line-strong); position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-width: none; }
   .dp-day { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; }
 }
