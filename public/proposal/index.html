@@ -36,6 +36,11 @@ const app = $('#app');
 const q = new URLSearchParams(location.search);
 const P = q.get('p'), T = q.get('t');
 const admin = q.get('admin') === '1';
+// embed=1: shown inside the dashboard's proposal details view, which has its own top bar.
+const embed = admin && q.get('embed') === '1';
+if (embed) document.documentElement.classList.add('embed');
+// Keep the theme in step with the dashboard around it.
+addEventListener('storage', (e) => { if (e.key === 'theme' && (e.newValue === 'light' || e.newValue === 'dark')) document.documentElement.dataset.theme = e.newValue; });
 let pw = sessionStorage.getItem('esign-pw') || '';
 // The logo takes Andrew back to his dashboard, and clients to the portfolio.
 if (admin) { $('#brand').href = `/sign/admin/#proposal/${P}`; $('#brand').title = 'Back to dashboard'; }
@@ -116,7 +121,8 @@ function render(p) {
   app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' },
     h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)),
     h('aside', { class: 'side' }, activityEl, panelEl)), scrimEl);
-  if (openSection) openComments(p, openSection, false);
+  window.__p = p;
+  if (openSection) openComments(p, openSection, false); else if (embed && !isSheet()) showOverview(p);
   noWidows();
   fitTitle();
 }
@@ -218,6 +224,31 @@ function closeComments() {
   document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
   for (const id of pins.keys()) drawPin(window.__p, id);
   if (was) pins.get(was)?.focus({ preventScroll: true });
+  if (embed && !isSheet()) showOverview(window.__p);
+}
+
+// With nothing open (dashboard view only): every comment on the proposal, grouped by section.
+function showOverview(p) {
+  const bySec = new Map();
+  for (const c of p.comments) { if (!bySec.has(c.section)) bySec.set(c.section, []); bySec.get(c.section).push(c); }
+  const order = [...document.querySelectorAll('.part')].map((el) => el.id.slice(2));
+  const keys = [...bySec.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  panelEl.replaceChildren(
+    h('div', { class: 'c-panel-head' }, h('div', {}, h('h2', {}, 'Comments'),
+      h('p', {}, p.comments.length ? `${p.comments.length} on ${keys.length} section${keys.length > 1 ? 's' : ''}` : 'Hover a section to comment on it.'))),
+    keys.length ? h('div', { class: 'threads' }, keys.map((k) => {
+      const cs = bySec.get(k);
+      const last = cs[cs.length - 1];
+      const roots = cs.filter((c) => !c.parent).length;
+      return h('button', { class: 'c-sec', type: 'button', onclick: () => {
+        document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        openComments(p, k, false);
+      } },
+        h('span', { class: 'c-sec-top' }, h('strong', {}, partName(k)), h('span', { class: 'c-sec-n' }, `${roots} thread${roots === 1 ? '' : 's'} · ${cs.length}`)),
+        h('span', { class: 'c-sec-last' }, h('b', {}, `${last.name}: `), last.text),
+        h('time', {}, shortTime(last.at)));
+    })) : h('p', { class: 'c-none' }, 'No comments yet.'));
+  panelEl.hidden = false;
 }
 const isSheet = () => matchMedia('(max-width: 1239px)').matches;
 

@@ -2,6 +2,7 @@
 import { h } from '/sign/esign.js';
 import { datePicker } from '/sign/admin/datepicker.js';
 import { TEMPLATES } from '/sign/admin/templates.js';
+import { setFocus, pill } from '/sign/admin/focus.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -16,6 +17,7 @@ const papi = async (path, opts = {}) => {
 };
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const proposalTone = (p) => p.status === 'accepted' ? 'ok' : p.status === 'sent' ? 'info' : 'neutral';
 export const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
 /** Opens the MSA + SOW this proposal would produce, as a PDF in a new tab. */
 async function previewAgreement(id, btn) {
@@ -29,7 +31,6 @@ async function previewAgreement(id, btn) {
   } catch (e) { win?.close(); alert(e.message); }
   finally { if (btn) btn.disabled = false; }
 }
-const back = () => h('a', { class: 'back', href: '#' }, '← Dashboard');
 
 // ---------- Editor ----------
 export async function proposalEditor(id, preset, presetId = '') {
@@ -148,8 +149,8 @@ export async function proposalEditor(id, preset, presetId = '') {
       h('strong', {}, tpl.name), h('span', {}, tpl.blurb)))));
 
   const part = (label, ...kids) => h('section', { class: 'sheet-part' }, label ? h('h2', { class: 'part-label' }, label) : null, ...kids);
+  setFocus({ crumb: id ? 'Edit proposal' : 'New proposal' });
   ctx.app.replaceChildren(h('div', { class: 'p-edit' },
-    back(),
     h('h1', { class: 'p-edit-title' }, id ? 'Edit proposal' : 'New proposal'),
     p.status === 'sent' ? h('p', { class: 'muted' }, 'This proposal has been sent. Saving logs your changes in its activity, so the client can see what changed.') : null,
     templates,
@@ -179,67 +180,47 @@ export async function proposalEditor(id, preset, presetId = '') {
 }
 
 // ---------- Detail ----------
+// A focus view: the proposal itself fills the page (as the client sees it, with comments and
+// activity on the right), and the actions live in the top bar.
 export async function proposalDetail(id) {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let p;
-  try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(back(), h('div', { class: 'msg err' }, e.message)); }
-  const total = p.pricing.items.reduce((s, i) => s + i.amount, 0);
-  const views = p.activity.filter((a) => a.kind === 'viewed');
-  const msg = h('div');
-
-  const actions = h('div', { class: 'row-actions', style: 'justify-content:flex-start' },
-    h('a', { class: 'btn', href: p.url + '&admin=1', target: '_blank', rel: 'noopener' }, 'Open proposal'),
-    p.status !== 'accepted' ? h('a', { class: 'btn ghost', href: `#proposal/${id}/edit` }, 'Edit') : null,
-    p.status !== 'accepted' ? h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
-      if (!confirm(`Email the proposal to ${p.client.email}?`)) return;
-      e.target.disabled = true;
-      try { await papi('send', { method: 'POST', body: JSON.stringify({ id }) }); proposalDetail(id); }
-      catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); e.target.disabled = false; }
-    } }, p.sentAt ? 'Resend' : 'Send to client') : null,
-    h('button', { class: 'btn ghost', type: 'button', onclick: (e) => ctx.copy(p.url, e.target) }, 'Copy client link'),
-    p.status !== 'accepted' ? h('button', { class: 'btn ghost', type: 'button', onclick: (e) => previewAgreement(id, e.target) }, 'Preview agreement') : null,
-    h('button', { class: 'btn ghost', type: 'button', title: 'Delete', onclick: async () => {
-      if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
-      await papi('delete', { method: 'POST', body: JSON.stringify({ id }) }); location.hash = '';
-    } }, 'Delete'));
-
-  const stat = (label, value, sub) => h('div', { class: 'stat' }, h('span', {}, label), h('strong', {}, value), sub ? h('em', {}, sub) : null);
-  const signCard = p.signDoc ? h('div', { class: 'card' }, h('h2', {}, 'Agreement'),
-    h('p', { class: 'muted', style: 'margin-bottom:10px' }, p.signDoc.title),
-    h('div', { class: 'row-actions', style: 'justify-content:flex-start' },
-      p.signDoc.status === 'draft' ? h('button', { class: 'btn', type: 'button', onclick: () => ctx.countersign(p.signDoc) }, 'Add your signature and send')
-        : p.signDoc.status === 'completed' ? h('a', { class: 'btn', href: `/api/esign/pdf?d=${p.signDoc.id}&t=${p.signDoc.token}&download=1` }, 'Signed PDF')
-        : h('span', { class: 'pill' }, p.signDoc.emailedAt ? `Sent for signature ${new Date(p.signDoc.emailedAt).toLocaleDateString()}` : 'Ready to send'),
-      h('a', { class: 'btn ghost', href: `/api/esign/pdf?d=${p.signDoc.id}&t=${p.signDoc.token}`, target: '_blank', rel: 'noopener' }, 'View PDF'))) : null;
-
-  const byPart = {};
-  for (const c of p.comments) (byPart[c.section] ||= []).push(c);
-  const partName = (k) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', general: 'General' })[k] || p.sections.find((s) => s.id === k)?.heading || k;
-
-  ctx.app.replaceChildren(h('div', { class: 'p-detail' },
-    back(),
-    h('div', { class: 'p-head' },
-      h('div', {}, h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
-        h('h1', {}, p.title),
-        h('p', { class: 'muted' }, `${p.client.company || p.client.name} · ${p.client.name} · ${p.client.email}`))),
-    actions, msg,
-    h('div', { class: 'stats' },
-      stat('Investment', money(total, p.pricing.currency)),
-      stat('Sent', p.sentAt ? when(p.sentAt) : 'Not yet'),
-      stat('Views', String(views.length), views[0] ? `Last ${when(views[0].at)}` : null),
-      stat('Comments', String(p.comments.length)),
-      p.validUntil ? stat('Valid until', new Date(p.validUntil + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : null),
-    h('div', { class: 'p-cols' },
-      h('div', {},
-        signCard,
-        h('div', { class: 'card' }, h('h2', {}, 'Comments'),
-          p.comments.length ? Object.entries(byPart).map(([k, cs]) => h('div', { class: 'c-group' }, h('h3', {}, partName(k)),
-            cs.map((c) => h('div', { class: `c-line ${c.author}` }, h('strong', {}, c.name), h('span', { class: 'small' }, ` · ${when(c.at)}`), h('p', {}, c.text)))))
-            : h('p', { class: 'muted', style: 'margin:0' }, 'No comments yet.'),
-          p.comments.length ? h('a', { class: 'small', href: p.url + '&admin=1', target: '_blank', rel: 'noopener', style: 'display:inline-block;margin-top:8px;color:var(--ink)' }, 'Reply on the proposal →') : null)),
-      h('div', { class: 'card' }, h('h2', {}, 'Activity'),
-        h('ol', { class: 'act-list' }, p.activity.map((a) => h('li', { class: `act-item k-${a.kind}` }, h('span', { class: 'act-dot' }),
-          h('div', {}, h('p', { class: 'act-label' }, a.label), a.detail ? h('p', { class: 'act-detail' }, a.detail) : null, h('time', {}, when(a.at))))))))));
+  try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
+  const open = p.status !== 'accepted';
+  const sd = p.signDoc;
+  const sdPdf = sd ? `/api/esign/pdf?d=${sd.id}&t=${sd.token}` : '';
+  const send = async () => {
+    if (!confirm(`Email the proposal to ${p.client.email}?`)) return;
+    try { await papi('send', { method: 'POST', body: JSON.stringify({ id }) }); proposalDetail(id); }
+    catch (err) { alert(err.message); }
+  };
+  const views = p.activity.filter((a) => a.kind === 'viewed').length;
+  const label = p.status === 'accepted'
+    ? (sd?.status === 'completed' ? 'Signed' : sd?.status === 'draft' ? 'Accepted · sign the agreement' : sd?.emailedAt ? 'Accepted · agreement sent' : 'Accepted')
+    : p.status === 'sent' ? (views ? `Sent · viewed ${views}×` : 'Sent · not viewed') : 'Draft';
+  const tone = p.status === 'accepted' ? (sd?.status === 'draft' ? 'warn' : 'ok') : proposalTone(p);
+  setFocus({
+    crumb: 'Proposal details',
+    status: pill(label, tone),
+    actions: [
+      { icon: 'eye', label: 'Open proposal in a new tab', href: p.url + '&admin=1' },
+      open ? { icon: 'edit', label: 'Edit', onclick: () => (location.hash = `#proposal/${id}/edit`) } : null,
+      { icon: 'copy', label: 'Copy client link', onclick: (e) => ctx.copyTip(p.url, e.currentTarget) },
+      open ? { icon: 'external', label: 'Preview agreement (MSA and SOW)', onclick: (e) => previewAgreement(id, e.currentTarget) } : null,
+      sd ? { icon: 'fileSearch', label: 'View agreement PDF', href: sdPdf } : null,
+      sd?.status === 'completed' ? { icon: 'download', label: 'Download signed agreement', href: sdPdf + '&download=1' } : null,
+      '|',
+      { icon: 'trash', label: 'Delete', danger: true, onclick: async () => {
+        if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
+        await papi('delete', { method: 'POST', body: JSON.stringify({ id }) }); location.hash = '';
+      } },
+    ],
+    primary: open ? { icon: 'mail', label: p.sentAt ? 'Resend to client' : 'Send to client', onclick: send }
+      : sd?.status === 'draft' ? { icon: 'edit', label: 'Sign agreement', onclick: () => ctx.countersign(sd) }
+      : sd?.status === 'completed' ? { icon: 'download', label: 'Signed agreement', href: sdPdf + '&download=1' } : null,
+  });
+  const frame = h('iframe', { class: 'p-frame', title: `Proposal: ${p.title}`, src: `${p.url}&admin=1&embed=1` });
+  ctx.app.replaceChildren(h('div', { class: 'p-embed' }, frame));
 }
 
 /** The dashboard's proposals table; each row opens its detail view. */

@@ -527,3 +527,80 @@ html[data-theme='dark'] .theme-toggle .sun { display: block; }
   .dp-pop { border-color: var(--line-strong); position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-width: none; }
   .dp-day { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; }
 }
+
+/* ---- Status pills: one color per state ---- */
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; line-height: 1; padding: 6px 10px; border-radius: 99px; }
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.t-neutral { background: var(--surface); color: var(--soft); }
+.pill.t-info { background: color-mix(in oklab, #2563eb 12%, var(--bg)); color: #2557c7; }
+.pill.t-warn { background: color-mix(in oklab, #d97706 14%, var(--bg)); color: #a85a04; }
+.pill.t-ok { background: var(--ok-tint); color: var(--ok); }
+html[data-theme='dark'] .pill.t-info { background: color-mix(in oklab, #3b82f6 20%, var(--bg)); color: #8fb4ff; }
+html[data-theme='dark'] .pill.t-warn { background: color-mix(in oklab, #f59e0b 18%, var(--bg)); color: #f5b955; }
+
+/* ---- Focus view (one proposal or document): breadcrumbs, status and actions in the top bar ---- */
+.crumbs-nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.crumbs { display: contents; }
+.crumb-sep { display: inline-flex; color: var(--faint); }
+.crumb-cur { font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--soft); white-space: nowrap; }
+.crumbs .pill { margin-left: 6px; }
+body.focus .dash-title { color: var(--soft); }
+body.focus .dash-title:hover { color: var(--ink); }
+body.focus .crumb-cur { color: var(--ink); }
+body.focus #createWrap, body.focus #acctWrap { display: none; }
+.focus-actions { display: flex; align-items: center; gap: 4px; }
+.focus-actions:empty, .focus-primary:empty { display: none; }
+.focus-break { display: none; }
+.bar-sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
+.icon-btn { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; border: 0; background: none; color: var(--soft); cursor: pointer; padding: 0; text-decoration: none; }
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--hover); color: var(--ink); outline: none; }
+.icon-btn.danger:hover, .icon-btn.danger:focus-visible { color: var(--err); background: var(--err-tint); }
+.icon-btn:disabled { opacity: .4; cursor: default; }
+/* Tooltips */
+.icon-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -2px); z-index: 40; white-space: nowrap; pointer-events: none;
+  background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 500; line-height: 1; padding: 7px 9px; border-radius: 6px; opacity: 0; transition: opacity .12s, transform .12s; }
+.icon-btn:hover::after, .icon-btn:focus-visible::after, .icon-btn.tip-on::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .15s; }
+.icon-btn.tip-on::after { transition-delay: 0s; }
+.focus-actions .icon-btn:last-child::after { left: auto; right: 0; transform: translateY(-2px); }
+.focus-actions .icon-btn:last-child:hover::after, .focus-actions .icon-btn:last-child:focus-visible::after { transform: none; }
+.primary-btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.primary-btn .icon { width: 16px; height: 16px; }
+
+/* Proposal details: the proposal itself fills the page under the bar */
+body.focus .wrap:has(.p-embed) { max-width: none; padding: 0; }
+.p-embed { height: calc(100dvh - 56px); }
+.p-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--page); }
+
+/* Document details: pages on the left, history on the right */
+body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
+.focus-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.focus-head { margin: 8px 0 18px; }
+.focus-head h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 4px; }
+.doc-pages { display: grid; gap: 16px; max-width: 900px; }
+.focus-side { position: sticky; top: 72px; }
+.side-card { background: var(--bg); border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px var(--shadow-1), 0 16px 48px -28px var(--shadow-2); }
+.side-card h2 { font-size: 15px; margin: 0 0 12px; }
+
+@media (max-width: 1100px) {
+  .focus-layout { grid-template-columns: minmax(0, 1fr); }
+  .focus-side { position: static; }
+  .crumb-cur { font-size: 18px; }
+}
+@media (max-width: 760px) {
+  body.focus .dash-top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-bottom: 6px; }
+  body.focus .dash-title { font-size: 0; gap: 0; }
+  .crumb-cur { font-size: 18px; }
+  .crumbs .pill { margin-left: 2px; }
+  body.focus .focus-break { display: block; order: 4; flex-basis: 100%; height: 0; }
+  body.focus .focus-actions { order: 5; margin-left: -8px; }
+  body.focus .focus-primary { order: 6; margin-left: auto; }
+  body.focus .crumbs-nav { flex: 1 1 0; min-width: 0; gap: 6px; }
+  body.focus .theme-slot { order: 3; }
+  body.focus .dash-top > .spacer { display: none; }
+  body.focus .crumb-cur { font-size: 16px; }
+  body.focus .crumbs .pill { font-size: 11.5px; padding: 5px 8px; gap: 5px; flex: none; }
+  .crumb-cur { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .icon-btn::after { display: none; }
+  .p-embed { height: calc(100dvh - 104px); }
+  .focus-head h1 { font-size: 24px; }
+}

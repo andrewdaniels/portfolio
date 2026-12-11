@@ -12,8 +12,13 @@
 </head>
 <body class="admin">
   <header class="top dash-top">
-    <a class="dash-title" href="/sign/admin/"><img class="avatar" src="/sign/icon-256.png" alt="">Dashboard</a>
+    <nav class="crumbs-nav" aria-label="Breadcrumb">
+      <a class="dash-title" href="#"><img class="avatar" src="/sign/icon-256.png" alt="">Dashboard</a>
+      <span class="crumbs" id="crumbs"></span>
+    </nav>
     <span class="spacer"></span>
+    <span class="focus-break" aria-hidden="true"></span>
+    <div class="focus-actions" id="focusActions"></div>
     <div class="menu-wrap" id="createWrap" hidden>
       <button class="btn sm create-btn" id="createBtn" type="button" aria-haspopup="menu" aria-expanded="false">Create<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
       <div class="menu" id="createMenu" role="menu" hidden>
@@ -22,6 +27,7 @@
       </div>
     </div>
     <span class="theme-slot"></span>
+    <span class="focus-primary" id="focusPrimary"></span>
     <div class="menu-wrap" id="acctWrap" hidden>
       <button class="acct-btn" id="acctBtn" type="button" aria-label="Account" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg></button>
       <div class="menu menu-sm" id="acctMenu" role="menu" hidden>
@@ -35,7 +41,8 @@
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
-import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel } from '/sign/admin/proposals.js';
+import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel, proposalTone } from '/sign/admin/proposals.js';
+import { setFocus, clearFocus, pill } from '/sign/admin/focus.js';
 
 const app = $('#app');
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -62,12 +69,12 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) clos
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 $('#newDocItem').onclick = () => { if (location.hash === '#doc/new') editor(); else location.hash = '#doc/new'; };
 const signedIn = (on) => { $('#createWrap').hidden = $('#acctWrap').hidden = !on; };
-initProposals({ app, copy, pw: () => pw, home, countersign });
+initProposals({ app, copy, copyTip: (t, b) => copyTip(t, b), pw: () => pw, home, countersign });
 
 // Hash routes: #proposal/new, #proposal/<id>, #proposal/<id>/edit. Anything else is the dashboard.
 function route() {
   if (!pw) return lock();
-  signedIn(true); closeMenus();
+  signedIn(true); closeMenus(); clearFocus();
   window.scrollTo(0, 0);
   if (location.hash === '#doc/new') return editor();
   const d = /^#doc\/([a-f0-9]{18})$/.exec(location.hash);
@@ -82,6 +89,7 @@ $('#outBtn').onclick = () => lock();
 
 function lock() {
   pw = ''; sessionStorage.removeItem('esign-pw');
+  clearFocus();
   signedIn(false);
   const input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
   const msg = h('div');
@@ -96,6 +104,7 @@ function lock() {
 }
 
 const chevron = () => h('td', { class: 'go', 'aria-hidden': 'true' }, '›');
+const docTone = (doc) => doc.status === 'completed' ? 'ok' : doc.status === 'draft' ? 'warn' : doc.emailedAt ? 'info' : 'neutral';
 const docStatus = (doc) => doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet';
 
 let tab = 'all'; // dashboard filter: all | proposal | document
@@ -117,11 +126,11 @@ async function home() {
   const items = [
     ...props.map((p) => ({ type: 'proposal', href: `#proposal/${p.id}`, title: p.title, at: p.createdAt,
       who: p.client.company || p.client.name, email: p.client.email,
-      pill: h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
+      pill: pill(statusLabel(p), proposalTone(p)),
       extra: p.comments ? `${p.comments} comment${p.comments > 1 ? 's' : ''}` : '' })),
     ...docs.map((d) => ({ type: 'document', href: `#doc/${d.id}`, title: d.title, at: d.createdAt,
       who: d.signer.name, email: d.signer.email,
-      pill: h('span', { class: `pill ${d.status}` }, docStatus(d)), extra: '' })),
+      pill: pill(docStatus(d), docTone(d)), extra: '' })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const count = { all: items.length, proposal: props.length, document: docs.length };
   const labels = { all: 'All', proposal: 'Proposals', document: 'Documents' };
@@ -168,42 +177,60 @@ async function docDetail(id) {
   app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let doc;
   try { doc = (await api('list')).find((d) => d.id === id); } catch (e) { return; }
-  const back = h('a', { class: 'back', href: '#' }, '← Dashboard');
-  if (!doc) return app.replaceChildren(back, h('div', { class: 'msg err' }, 'That document was not found.'));
+  if (!doc) return app.replaceChildren(h('div', { class: 'msg err' }, 'That document was not found.'));
   const pdfUrl = `/api/esign/pdf?d=${doc.id}&t=${doc.token}`;
   const msg = h('div');
-  const actions = h('div', { class: 'row-actions', style: 'justify-content:flex-start' });
-  if (doc.status === 'completed') actions.append(h('a', { class: 'btn', href: pdfUrl + '&download=1' }, 'Download signed PDF'));
-  else if (doc.status === 'draft') actions.append(h('button', { class: 'btn', type: 'button', onclick: () => countersign(doc) }, 'Add your signature'));
-  else actions.append(h('button', { class: 'btn', type: 'button', onclick: async (e) => {
+  const email = async () => {
     if (!confirm(`Email the signing link to ${doc.signer.email}?`)) return;
-    e.target.disabled = true;
     try { await api('send', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); docDetail(id); }
-    catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); e.target.disabled = false; }
-  } }, doc.emailedAt ? 'Resend to signer' : 'Email signer'));
-  actions.append(h('a', { class: 'btn ghost', href: pdfUrl, target: '_blank', rel: 'noopener' }, 'View PDF'));
-  if (doc.status === 'sent') actions.append(
-    h('a', { class: 'btn ghost', href: signLink(doc) + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'),
-    h('button', { class: 'btn ghost', type: 'button', onclick: (e) => copy(signLink(doc), e.target) }, 'Copy signing link'));
-  actions.append(h('button', { class: 'btn ghost', type: 'button', onclick: async () => {
-    if (!confirm(`Delete "${doc.title}" and its files? This can't be undone.`)) return;
-    await api('delete', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); location.hash = '';
-  } }, 'Delete'));
+    catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); }
+  };
+  setFocus({
+    crumb: 'Document details',
+    status: pill(docStatus(doc), docTone(doc)),
+    actions: [
+      { icon: 'eye', label: 'View PDF', href: pdfUrl },
+      doc.status === 'sent' ? { icon: 'external', label: 'Preview as signer', href: signLink(doc) + '&preview=1' } : null,
+      doc.status === 'sent' ? { icon: 'copy', label: 'Copy signing link', onclick: (e) => copyTip(signLink(doc), e.currentTarget) } : null,
+      doc.status !== 'completed' ? null : { icon: 'download', label: 'Download signed PDF', href: pdfUrl + '&download=1' },
+      '|',
+      { icon: 'trash', label: 'Delete', danger: true, onclick: async () => {
+        if (!confirm(`Delete "${doc.title}" and its files? This can't be undone.`)) return;
+        await api('delete', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); location.hash = '';
+      } },
+    ],
+    primary: doc.status === 'completed' ? { icon: 'download', label: 'Download signed PDF', href: pdfUrl + '&download=1' }
+      : doc.status === 'draft' ? { icon: 'edit', label: 'Add your signature', onclick: () => countersign(doc) }
+      : { icon: 'mail', label: doc.emailedAt ? 'Resend to signer' : 'Email signer', onclick: email },
+  });
   const events = [...(doc.events || [])].reverse();
-  app.replaceChildren(h('div', { class: 'p-detail' },
-    back,
-    h('div', { class: 'p-head' }, h('div', {},
-      h('span', { class: `pill ${doc.status}` }, docStatus(doc)),
-      h('h1', {}, doc.title),
-      h('p', { class: 'muted' }, `For ${doc.signer.name} · ${doc.signer.email}`))),
-    actions, msg,
-    h('div', { class: 'card' }, h('h2', {}, 'History'),
-      events.length ? h('ol', { class: 'act-list' }, events.map((e) => h('li', { class: 'act-item' },
-        h('p', { class: 'act-label' }, e.label), h('time', {}, new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })))))
-        : h('p', { class: 'muted', style: 'margin:0' }, 'No activity yet.'))));
+  const pages = h('div', { class: 'doc-pages' }, h('p', { class: 'muted' }, 'Loading PDF…'));
+  app.replaceChildren(h('div', { class: 'focus-layout' },
+    h('div', { class: 'focus-main' },
+      h('div', { class: 'focus-head' }, h('h1', {}, doc.title), h('p', { class: 'muted' }, `For ${doc.signer.name} · ${doc.signer.email}`)),
+      msg, pages),
+    h('aside', { class: 'focus-side' },
+      h('section', { class: 'side-card' }, h('h2', {}, 'History'),
+        events.length ? h('ol', { class: 'act-list' }, events.map((e) => h('li', { class: 'act-item' }, h('span', { class: 'act-dot' }),
+          h('div', {}, h('p', { class: 'act-label' }, e.label), h('time', {}, new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }))))))
+          : h('p', { class: 'muted', style: 'margin:0' }, 'No activity yet.')))));
+  try {
+    const buf = await (await fetch(pdfUrl)).arrayBuffer();
+    await renderPdf(new Uint8Array(buf), pages);
+  } catch (e) { pages.replaceChildren(h('p', { class: 'muted' }, 'Could not show the PDF here. ', h('a', { href: pdfUrl, target: '_blank', rel: 'noopener' }, 'Open it in a new tab.'))); }
+}
+
+/** Copies text and swaps the button's tooltip to "Copied" for a moment. */
+function copyTip(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    const o = btn.dataset.tip; btn.dataset.tip = 'Copied'; btn.classList.add('tip-on');
+    setTimeout(() => { btn.dataset.tip = o; btn.classList.remove('tip-on'); }, 1200);
+  });
 }
 
 function countersign(doc) {
+  setFocus({ crumb: 'Add your signature' });
+  window.scrollTo(0, 0);
   const pad = signaturePad({ typedName: 'Andrew Daniels' });
   const emailNow = h('input', { type: 'checkbox' });
   const status = h('div');
