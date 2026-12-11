@@ -76,15 +76,45 @@ async function main() {
       h('h2', {}, '1. Adopt your signature'),
       h('label', { class: 'f' }, 'Full legal name', nameIn),
       pad.el,
+      h('p', { class: 'date-note' }, 'Signing date: ', h('strong', {}, today()), '. It is added next to your signature automatically.'),
       h('div', { style: 'margin-top:10px' }, adoptBtn)),
     h('div', { class: 'card' },
       h('h2', {}, '2. Agree and sign'),
       h('label', { class: 'check' }, consent, h('span', {}, doc.consent)),
       signBtn, progress, status));
 
-  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side), scrim);
+  // Snackbar shown when someone taps a signature or date field before adopting a signature.
+  const svg = (d) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('aria-hidden', 'true'); el.innerHTML = d; return el; };
+  const toastText = h('p', { class: 'toast-text' });
+  const toast = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite', hidden: true },
+    h('span', { class: 'toast-icon' }, svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>')),
+    h('div', { class: 'toast-body' },
+      h('p', { class: 'toast-title' }, 'Your signature and date fill in for you'),
+      toastText,
+      h('div', { class: 'toast-actions' },
+        h('button', { type: 'button', class: 'toast-dismiss', onclick: () => hideToast() }, 'Dismiss'),
+        h('button', { type: 'button', class: 'toast-go', onclick: () => { hideToast(); goSign(); } }, 'Sign now', svg('<path d="m9 6 6 6-6 6"/>')))),
+    h('button', { type: 'button', class: 'toast-x', 'aria-label': 'Close', onclick: () => hideToast() }, svg('<path d="M6 6l12 12M18 6 6 18"/>')));
+  let toastTimer;
+  function showToast() {
+    toastText.textContent = mobile.matches
+      ? 'Tap the Sign button below and the date will be applied automatically after a signature has been approved.'
+      : 'Adopt your signature in the panel on the right and the date will be applied automatically after a signature has been approved.';
+    toast.hidden = false;
+    requestAnimationFrame(() => toast.classList.add('show'));
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 8000);
+  }
+  function hideToast() { toast.classList.remove('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast.hidden = true), 250); }
+  function goSign() {
+    if (mobile.matches) toggle(true);
+    else { side.scrollTop = 0; nameIn.focus({ preventScroll: true }); pad.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side), scrim, toast);
 
   function toggle(open = !side.classList.contains('open')) {
+    if (open) hideToast();
     side.classList.toggle('open', open);
     scrim.hidden = !open || !mobile.matches;
     barBtn.textContent = open ? 'Close' : 'Sign';
@@ -109,7 +139,7 @@ async function main() {
       box.classList.remove('todo');
       box.append(input);
     } else {
-      box.addEventListener('click', () => { if (!sigPng) toggle(true); });
+      box.addEventListener('click', () => { if (!sigPng) showToast(); });
     }
   }
 
@@ -130,7 +160,7 @@ async function main() {
       if (f.type === 'text') { if (!values[f.index]?.trim()) left++; continue; }
       box.classList.toggle('todo', !sigPng);
       box.classList.toggle('done', !!sigPng);
-      if (!sigPng) { box.replaceChildren(f.type === 'signature' ? 'Sign here' : TYPE_LABEL[f.type]); continue; }
+      if (!sigPng) { box.replaceChildren(f.type === 'signature' ? 'Sign here' : f.type === 'date' ? h('span', { class: 'date-preview' }, today()) : TYPE_LABEL[f.type]); continue; }
       if (f.type === 'signature') box.replaceChildren(h('img', { src: sigPng, alt: 'Your signature' }));
       else if (f.type === 'name') box.replaceChildren(nameIn.value.trim());
       else box.replaceChildren(today());
