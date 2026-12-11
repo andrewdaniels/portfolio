@@ -2,10 +2,15 @@
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-500.woff2') format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-700.woff2') format('woff2');font-weight:700;font-display:swap}
 
+@font-face{font-family:'Sig Great Vibes';src:url('/sign/fonts/great-vibes.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Mrs Saint Delafield';src:url('/sign/fonts/mrs-saint-delafield.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Allura';src:url('/sign/fonts/allura.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Dancing Script';src:url('/sign/fonts/dancing-script.woff2') format('woff2');font-display:block}
+
 :root {
   --ink: #101416; --soft: #626669; --faint: #8d9296; --line: #e3e8eb;
   --page: #f1f4f8; --bg: #fff; --surface: #f1f3f5;
-  --signer: #d45509; --sender: #2563eb; --ok: #14804a; --err: #c2271d;
+  --signer: #d45509; --sender: #2563eb; --ok: #249689; --err: #c2271d;
   --r: 8px;
   font-family: 'Satoshi', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink); background: var(--page);
@@ -94,7 +99,7 @@ textarea { min-height: 72px; resize: vertical; }
 
 .msg { padding: 10px 12px; border-radius: var(--r); font-size: 14px; margin-top: 12px; }
 .msg.err { background: #fdecea; color: var(--err); }
-.msg.ok { background: #e7f5ee; color: var(--ok); }
+.msg.ok { background: #e6f4f2; color: var(--ok); }
 .linkbox { display: flex; gap: 6px; margin-top: 8px; }
 .linkbox input { font-size: 12px; }
 
@@ -102,35 +107,17 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-size: 12px; color: var(--faint); font-weight: 500; }
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--surface); color: var(--soft); white-space: nowrap; }
-.pill.completed { background: #e7f5ee; color: var(--ok); }
+.pill.completed { background: #e6f4f2; color: var(--ok); }
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 
 .center { min-height: 70vh; display: grid; place-items: center; }
 .done-card { max-width: 460px; text-align: center; }
-.done-card .tick { width: 48px; height: 48px; border-radius: 50%; background: #e7f5ee; color: var(--ok); display: grid; place-items: center; margin: 0 auto 12px; font-size: 24px; }
+.done-card .tick { width: 48px; height: 48px; border-radius: 50%; background: #e6f4f2; color: var(--ok); display: grid; place-items: center; margin: 0 auto 12px; font-size: 24px; }
 
 /* Today's date, previewed before signing */
 .date-note { margin: 8px 0 0; font-size: 12px; color: var(--soft); line-height: 1.4; }
 .date-note strong { color: var(--ink); font-weight: 500; }
 .field .date-preview { opacity: .7; font-weight: 500; white-space: nowrap; }
-
-/* Snackbar */
-.toast { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: min(420px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: flex-start;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 14px 18px;
-  box-shadow: 0 1px 2px rgba(16,20,22,.06), 0 12px 32px -8px rgba(16,20,22,.22);
-  opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .25s var(--ease, ease); }
-.toast.show { opacity: 1; transform: none; }
-.toast svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
-.toast-icon { color: var(--soft); margin-top: 1px; flex: none; }
-.toast-body { flex: 1; min-width: 0; }
-.toast-title { margin: 0 0 4px; font-weight: 500; font-size: 15px; color: var(--ink); }
-.toast-text { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: var(--soft); }
-.toast-actions { display: flex; gap: 16px; align-items: center; }
-.toast-actions button, .toast-x { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; font-size: 14px; }
-.toast-dismiss { color: var(--faint); }
-.toast-go { color: var(--ink); font-weight: 500; display: inline-flex; align-items: center; gap: 2px; }
-.toast-go svg { width: 16px; height: 16px; }
-.toast-x { color: var(--faint); flex: none; }
 
 /* ---------- Mobile ---------- */
 .sheet-bar { display: none; }
@@ -167,9 +154,6 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
   .signing .sheet-bar strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .signing .sheet-bar .btn { flex: none; padding: 10px 18px; }
   .signing .side .card { margin-bottom: 8px; min-width: 0; }
-  .scrim { display: none !important; }
-  /* Snackbar sits at the bottom of the document card, just above the Sign bar. */
-  .signing .toast { left: 16px; right: 16px; width: auto; bottom: calc(76px + 8px + env(safe-area-inset-bottom)); }
   .linkbox input { min-width: 0; }
   h1 { overflow-wrap: anywhere; }
 
@@ -181,4 +165,126 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
   tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
   td { border: 0; padding: 4px 0; }
   .row-actions { justify-content: flex-start; }
+}
+
+/* ---------- Download ---------- */
+.top .dl-top { display: inline-flex; flex: none; align-items: center; gap: 6px; background: #fff; }
+.top .dl-top svg, .dl-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.inline-dl { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--ink); font-weight: 500; }
+
+/* ---------- Signed confirmation ---------- */
+.is-done .wrap { height: auto !important; }
+.success { position: relative; max-width: 560px; margin: 0 auto; padding: 52px 0 48px; }
+.paper { position: relative; background: #fff; border-radius: 12px; padding: 56px 40px 28px; text-align: center;
+  box-shadow: 0 1px 2px rgba(16,20,22,.06), 0 12px 32px -10px rgba(16,20,22,.18), 0 32px 64px -32px rgba(16,20,22,.2);
+  animation: paper-in .7s cubic-bezier(.2,.8,.2,1) both; }
+.paper::before { content: ''; position: absolute; inset: 8px; border: 1px solid var(--line); border-radius: 8px; pointer-events: none; }
+.seal { position: absolute; top: 0; left: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  background: var(--ok); color: #fff; display: grid; place-items: center; z-index: 2;
+  box-shadow: 0 0 0 6px var(--page), 0 8px 20px -6px rgba(36,150,137,.55);
+  animation: seal-in .75s cubic-bezier(.3,1.5,.5,1) .3s both; }
+.seal svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.seal path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .4s ease-out .75s forwards; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ok); font-weight: 700; margin: 0 0 8px; }
+.paper-title { font-size: 26px; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
+.parties { color: var(--soft); font-size: 15px; margin: 0 0 22px; }
+.parties strong { color: var(--ink); font-weight: 500; }
+.lines { display: grid; gap: 8px; margin: 0 auto 28px; max-width: 360px; }
+.lines i { display: block; height: 6px; border-radius: 3px; background: var(--surface); }
+.lines i:nth-child(2) { width: 92%; } .lines i:nth-child(3) { width: 96%; } .lines i:nth-child(4) { width: 60%; }
+.sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; text-align: left; }
+.sig-col { display: grid; gap: 2px; min-width: 0; }
+.sig-role { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.sig-ink { height: 64px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--ink); margin-bottom: 8px; padding-bottom: 4px; overflow: hidden; }
+.sig-ink img { max-height: 56px; max-width: 100%; object-fit: contain; object-position: left bottom; }
+.sig-typed { font: italic 30px "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", cursive; white-space: nowrap; }
+.sig-ink > * { clip-path: inset(0 100% 0 0); animation: write 1s cubic-bezier(.5,0,.3,1) forwards; }
+.sig-col:first-child .sig-ink > * { animation-delay: .95s; }
+.sig-col:last-child .sig-ink > * { animation-delay: 1.35s; }
+.sig-col strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.sig-date { font-size: 13px; color: var(--soft); }
+.paper-foot { margin: 28px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
+.paper > :not(.seal) { animation: rise .5s ease-out both; }
+.paper > .eyebrow { animation-delay: .55s; } .paper > .paper-title { animation-delay: .62s; } .paper > .parties { animation-delay: .69s; }
+.paper > .lines { animation-delay: .76s; } .paper > .sig-grid { animation-delay: .83s; } .paper > .paper-foot { animation-delay: 1.5s; }
+.success-actions { text-align: center; margin-top: 28px; display: grid; justify-items: center; gap: 12px; animation: rise .5s ease-out 1.6s both; }
+.success-actions .muted { margin: 4px 0 0; max-width: 400px; }
+.dl-btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 10px; box-shadow: 0 8px 20px -8px rgba(16,20,22,.45); transition: transform .15s ease; }
+.dl-btn:hover { transform: translateY(-1px); }
+.open-link { font-size: 14px; color: var(--soft); }
+.confetti { position: absolute; pointer-events: none; z-index: 3; will-change: transform, opacity; }
+@keyframes paper-in { from { opacity: 0; transform: translateY(28px) scale(.97); } }
+@keyframes seal-in { 0% { transform: scale(0) rotate(-140deg); } 70% { transform: scale(1.12) rotate(12deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes write { to { clip-path: inset(0 0 0 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.success.still *, .success.still *::before { animation: none !important; }
+.success.still .seal path { stroke-dashoffset: 0; }
+.success.still .sig-ink > * { clip-path: none; }
+@media (max-width: 760px) {
+  .top .dl-top { padding: 7px 10px; }
+  .success { padding: 44px 4px 32px; }
+  .paper { padding: 48px 20px 22px; }
+  .paper-title { font-size: 22px; }
+  .sig-grid { gap: 18px; }
+  .sig-ink { height: 52px; } .sig-ink img { max-height: 46px; }
+  .sig-typed { font-size: 24px; }
+}
+@media (max-width: 760px) { .top .dl-top .dl-long { display: none; } }
+.is-done { overflow-x: clip; }
+.dl-long { white-space: pre; }
+
+/* ---------- Signature styles ---------- */
+.sig-styles { display: grid; gap: 6px; }
+.sig-style { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; overflow: hidden; }
+.sig-style:hover { border-color: #c9d0d4; }
+.sig-style.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.sig-style-dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #c9d0d4; flex: none; }
+.sig-style.on .sig-style-dot { border: 5px solid var(--ink); }
+.sig-style-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; color: var(--ink); }
+
+/* ---------- Adopt dialog ---------- */
+dialog.adopt { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 0; border-radius: 16px; color: var(--ink);
+  box-shadow: 0 24px 64px -16px rgba(16,20,22,.35); display: none; flex-direction: column; overflow: hidden; }
+dialog.adopt[open] { display: flex; animation: dlg-in .28s cubic-bezier(.2,.8,.2,1); }
+dialog.adopt::backdrop { background: rgba(16,20,22,.4); backdrop-filter: blur(2px); }
+.adopt-head { padding: 22px 24px 4px; }
+.adopt-head h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; }
+.adopt-head .muted { margin: 0; }
+.adopt-body { padding: 16px 24px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.adopt-body:focus, dialog.adopt:focus { outline: none; }
+.adopt-foot { padding: 4px 24px 20px; border-top: 1px solid var(--line); }
+.adopt-foot .check { font-size: 12px; margin: 12px 0 14px; }
+.adopt-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.pdf-page { container-type: inline-size; }
+.signing .field { white-space: nowrap; font-size: clamp(8px, 1.25cqw, 12px); }
+.signing .field.auto, .signing .field.done { overflow: visible; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+/* ---------- Fields while signing ---------- */
+.signing .field { border-color: transparent; background: transparent; }
+.signing .field.sign-tag { cursor: pointer; border: 1.5px solid var(--signer); background: color-mix(in oklab, var(--signer) 12%, transparent); animation: pulse 1.6s ease-in-out infinite; }
+.signing .field .tag { display: inline-flex; align-items: center; gap: 4px; background: var(--signer); color: #fff; font-weight: 700; font-size: 11px; padding: 2px 8px 2px 6px; border-radius: 99px; box-shadow: 0 2px 6px -2px rgba(212,85,9,.6); }
+.signing .field .tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.signing .field.current { outline: 2px solid var(--signer); outline-offset: 3px; }
+.signing .field.done { cursor: pointer; animation: none; }
+.signing .field.done img { animation: stamp .35s ease-out; }
+.signing .field.auto { color: var(--soft); border: 1px dashed #c9d0d4; }
+.signing .field.text { border: 1.5px solid var(--signer); background: color-mix(in oklab, var(--signer) 6%, transparent); }
+.signing .field.text:not(.need) { border-color: transparent; background: transparent; }
+@keyframes stamp { from { opacity: 0; transform: scale(1.15); } }
+.my-sig-img { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; height: 72px; display: flex; align-items: center; margin-bottom: 8px; }
+.my-sig-img img { max-height: 100%; max-width: 100%; object-fit: contain; }
+.link-btn { appearance: none; border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; font-size: 13px; cursor: pointer; }
+.btn.finish { background: var(--ok); }
+.btn.next { background: rgba(16,20,22,.2); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+@media (max-width: 760px) {
+  dialog.adopt { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  dialog.adopt[open] { animation: sheet-in .3s cubic-bezier(.2,.8,.2,1); }
+  .adopt-head { padding: 20px 16px 0; }
+  .adopt-body { padding: 14px 16px 6px; }
+  .adopt-foot { padding: 0 16px calc(14px + env(safe-area-inset-bottom)); }
+  .adopt-btns .btn { flex: 1; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
 }

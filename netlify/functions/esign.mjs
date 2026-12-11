@@ -124,6 +124,7 @@ async function create(req, context) {
   const st = store();
   await st.set(`${meta.id}/original.pdf`, original);
   await st.set(`${meta.id}/sent.pdf`, sent);
+  if (sigPng) { await st.set(`${meta.id}/sender-sig.png`, sigPng); meta.senderSignedAt = now; }
   await saveMeta(meta);
 
   const origin = new URL(req.url).origin;
@@ -164,6 +165,8 @@ async function countersign(req, context) {
   await stampSender(pdf, meta.fields, sigPng, meta.sender, now);
   const sent = await pdf.save();
   await st.set(`${meta.id}/sent.pdf`, sent);
+  await st.set(`${meta.id}/sender-sig.png`, sigPng);
+  meta.senderSignedAt = now;
   const { ip, ua } = who(req, context);
   meta.sentHash = sha256(sent);
   meta.status = 'sent';
@@ -209,7 +212,7 @@ async function remove(req) {
   const { id } = await req.json();
   if (!validId(id)) return fail('Not found.', 404);
   const st = store();
-  await Promise.all(['meta.json', 'original.pdf', 'sent.pdf', 'signed.pdf'].map((k) => st.delete(`${id}/${k}`)));
+  await Promise.all(['meta.json', 'original.pdf', 'sent.pdf', 'signed.pdf', 'sender-sig.png', 'signer-sig.png'].map((k) => st.delete(`${id}/${k}`)));
   return json({ ok: true });
 }
 
@@ -227,8 +230,23 @@ async function getDoc(req, context, q) {
       await saveMeta(meta);
     }
   }
+  // Once signed, include both signatures for the confirmation page.
+  let signed;
+  if (meta.status === 'completed') {
+    const st = store();
+    const png = async (k) => {
+      const b = await st.get(`${meta.id}/${k}`, { type: 'arrayBuffer' });
+      return b ? `data:image/png;base64,${Buffer.from(b).toString('base64')}` : null;
+    };
+    const [senderSig, signerSig] = await Promise.all([png('sender-sig.png'), png('signer-sig.png')]);
+    signed = {
+      sender: { name: meta.sender.name, at: meta.senderSignedAt || meta.createdAt, signature: senderSig },
+      signer: { name: meta.signedName || meta.signer.name, at: meta.completedAt, signature: signerSig },
+      id: meta.id,
+    };
+  }
   return json({
-    title: meta.title, status: meta.status, message: meta.message,
+    title: meta.title, status: meta.status, message: meta.message, signed,
     sender: meta.sender, signer: meta.signer, consent: CONSENT_TEXT, completedAt: meta.completedAt,
     fields: meta.fields.map((f, i) => ({ ...f, index: i })).filter((f) => f.role === 'signer'),
   });
@@ -294,6 +312,7 @@ async function sign(req, context) {
   meta.signedName = adoptedName;
   meta.signedHash = sha256(signed);
   await st.set(`${meta.id}/signed.pdf`, signed);
+  await st.set(`${meta.id}/signer-sig.png`, sigPng);
   await saveMeta(meta);
 
   // Email both parties the signed copy.

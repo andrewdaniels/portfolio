@@ -13,11 +13,14 @@
 <body class="signing">
   <header class="top">
     <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span><span class="sub">Document signing</span>
+    <span class="spacer"></span>
+    <a class="btn ghost sm dl-top" id="dlTop" hidden download>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Download<span class="dl-long"> PDF</span></span></a>
   </header>
   <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
 
 <script type="module">
-import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
+import { $, h, renderPdf, signaturePad, fontsReady, today, TYPE_LABEL } from '/sign/esign.js';
 
 const app = $('#app');
 const q = new URLSearchParams(location.search);
@@ -28,14 +31,72 @@ function error(msg) {
   app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' }, h('h1', {}, "Can't open this document"), h('p', { class: 'muted' }, msg))));
 }
 
+const svgEl = (d, cls) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('aria-hidden', 'true'); if (cls) el.setAttribute('class', cls); el.innerHTML = d; return el; };
+const longDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setDownload(signed) {
+  const a = $('#dlTop');
+  a.href = api('pdf') + '&download=1';
+  a.querySelector('.dl-long').textContent = signed ? ' signed PDF' : ' PDF';
+  a.hidden = false;
+}
+
+// Confirmation page: a document card with both signatures, a check that pops in, and a little confetti.
 function doneView(doc, emailed) {
-  app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' },
-    h('div', { class: 'tick' }, '✓'),
-    h('h1', {}, 'Signed'),
-    h('p', { class: 'muted' }, `${doc.title} is fully signed.`,
-      emailed === false ? ' The email copy could not be sent, so please download it below.' : ` A copy has been emailed to ${doc.signer.email} and ${doc.sender.name}.`),
-    h('a', { class: 'btn', href: api('pdf') + '&download=1' }, 'Download signed PDF'),
-    h('p', { class: 'small', style: 'margin-top:12px' }, h('a', { href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser')))));
+  document.body.classList.add('is-done');
+  setDownload(true);
+  const s = doc.signed || {
+    sender: { name: doc.sender.name, at: doc.completedAt }, signer: { name: doc.signer.name, at: doc.completedAt },
+  };
+  const sigCol = (role, p) => h('div', { class: 'sig-col' },
+    h('span', { class: 'sig-role' }, role),
+    h('div', { class: 'sig-ink' }, p.signature ? h('img', { src: p.signature, alt: `${p.name}'s signature` }) : h('span', { class: 'sig-typed' }, p.name)),
+    h('strong', {}, p.name),
+    h('span', { class: 'sig-date' }, `Signed ${longDate(p.at)}`));
+
+  const seal = h('div', { class: 'seal' }, svgEl('<path d="M6 12.5l4 4 8-9"/>'));
+  const paper = h('article', { class: 'paper' },
+    seal,
+    h('p', { class: 'eyebrow' }, 'Fully signed'),
+    h('h1', { class: 'paper-title' }, doc.title),
+    h('p', { class: 'parties' }, 'Between ', h('strong', {}, 'Andrew Daniels Design'), ' and ', h('strong', {}, s.signer.name)),
+    h('div', { class: 'lines', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
+    h('div', { class: 'sig-grid' }, sigCol('Designer', s.sender), sigCol('Client', s.signer)),
+    h('p', { class: 'paper-foot' }, `Completed ${longDate(doc.completedAt)}`, s.id ? ` · Document ID ${s.id}` : ''));
+
+  const note = emailed === false
+    ? 'The email copy could not be sent, so please download it here.'
+    : `A copy has been emailed to ${doc.signer.email} and ${doc.sender.name}.`;
+  const view = h('div', { class: 'success' + (reduceMotion ? ' still' : '') },
+    paper,
+    h('div', { class: 'success-actions' },
+      h('a', { class: 'btn dl-btn', href: api('pdf') + '&download=1', download: '' },
+        svgEl('<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/>'), 'Download signed copy'),
+      h('a', { class: 'open-link', href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser'),
+      h('p', { class: 'muted' }, note)));
+  app.replaceChildren(view);
+  if (!reduceMotion) setTimeout(() => confetti(seal, view), 620);
+}
+
+function confetti(from, layer) {
+  const colors = ['#101416', '#d45509', '#2563eb', '#249689', '#f2b705', '#e3e8ec'];
+  const box = layer.getBoundingClientRect(), o = from.getBoundingClientRect();
+  const x0 = o.left - box.left + o.width / 2, y0 = o.top - box.top + o.height / 2;
+  for (let i = 0; i < 42; i++) {
+    const bit = h('i', { class: 'confetti' });
+    const w = 5 + Math.random() * 5;
+    Object.assign(bit.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: (Math.random() < .5 ? w : w * 0.45) + 'px',
+      background: colors[i % colors.length], borderRadius: Math.random() < .35 ? '50%' : '2px' });
+    layer.append(bit);
+    const a = (-90 + (Math.random() - .5) * 200) * Math.PI / 180, dist = 70 + Math.random() * 120;
+    const dx = Math.cos(a) * dist, dy = Math.sin(a) * dist, spin = (Math.random() - .5) * 720;
+    bit.animate([
+      { transform: 'translate(-50%,-50%) rotate(0) scale(.6)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: .45 },
+      { transform: `translate(calc(-50% + ${dx * 1.25}px), calc(-50% + ${dy + 140}px)) rotate(${spin}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' }).finished.then(() => bit.remove());
+  }
 }
 
 async function main() {
@@ -45,24 +106,64 @@ async function main() {
   if (!res.ok) return error(doc.error || 'Something went wrong.');
   document.title = `Sign: ${doc.title} · Andrew Daniels Design`;
   if (doc.status === 'completed') return doneView(doc);
+  setDownload(false);
   if (doc.status === 'draft') return error(`${doc.sender.name} hasn't finished preparing this document yet. Please check back soon.`);
 
   const values = {};
-  let sigPng = null;
+  const signedIdx = new Set(); // signature fields the signer has clicked to sign
+  let sigPng = null, agreed = false;
   const mobile = matchMedia('(max-width: 760px)');
 
+  // ---- Adopt-your-signature dialog (opens on arrival, like DocuSign / Dropbox Sign) ----
+  const pad = signaturePad({ typedName: doc.signer.name });
+  const nameIn = h('input', { type: 'text', autocomplete: 'name', value: doc.signer.name, oninput: () => pad.setName(nameIn.value.trim()) });
+  const consent = h('input', { type: 'checkbox', onchange: () => (adoptBtn.disabled = !consent.checked) });
+  const dlgErr = h('div');
+  const adoptBtn = h('button', { class: 'btn', type: 'button', disabled: true, onclick: () => adopt() }, 'Adopt and sign');
+  const dlg = h('dialog', { class: 'adopt', 'aria-labelledby': 'adoptTitle' },
+    h('div', { class: 'adopt-head' },
+      h('h2', { id: 'adoptTitle' }, 'Adopt your signature'),
+      h('p', { class: 'muted' }, 'Confirm your name and pick a style. You\'ll then click each Sign tag in the document to place it.')),
+    h('div', { class: 'adopt-body' },
+      h('label', { class: 'f' }, 'Full legal name', nameIn),
+      pad.el,
+      h('p', { class: 'date-note' }, 'Signing date: ', h('strong', {}, today()), '. It is added next to your signature automatically.'),
+      dlgErr),
+    h('div', { class: 'adopt-foot' },
+      h('label', { class: 'check' }, consent, h('span', {}, doc.consent)),
+      h('div', { class: 'adopt-btns' },
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, 'Cancel'),
+        adoptBtn)));
+  let pendingField = null;
+  function openAdopt(field = null) {
+    pendingField = field;
+    dlgErr.replaceChildren();
+    if (agreed) { consent.checked = true; adoptBtn.disabled = false; }
+    adoptBtn.textContent = sigPng ? 'Update signature' : 'Adopt and sign';
+    dlg.showModal();
+  }
+  async function adopt() {
+    dlgErr.replaceChildren();
+    if (!nameIn.value.trim()) return dlgErr.replaceChildren(h('div', { class: 'msg err' }, 'Type your full name.'));
+    await fontsReady;
+    const png = pad.toPng();
+    if (!png) return dlgErr.replaceChildren(h('div', { class: 'msg err' }, 'Draw your signature, or choose a style.'));
+    sigPng = png; agreed = true;
+    dlg.close();
+    if (pendingField != null) signField(pendingField);
+    refresh();
+    if (pendingField == null) setTimeout(next, 150);
+    pendingField = null;
+  }
+
+  // ---- Panel: summary, your signature, progress ----
   const pagesEl = h('div', { class: 'pages' });
-  const pad = signaturePad();
-  const nameIn = h('input', { type: 'text', autocomplete: 'name', value: doc.signer.name, oninput: () => { pad.setName(nameIn.value.trim()); if (sigPng) { sigPng = null; adoptBtn.textContent = 'Adopt signature'; } refresh(); } });
-  pad.setName(doc.signer.name);
-  const consent = h('input', { type: 'checkbox', onchange: () => refresh() });
-  const signBtn = h('button', { class: 'btn block', type: 'button', disabled: true, onclick: submit }, 'Sign document');
-  const adoptBtn = h('button', { class: 'btn ghost block', type: 'button', onclick: () => adopt() }, 'Adopt signature');
+  const sigPreview = h('div', { class: 'my-sig' });
+  const progress = h('p', { class: 'small', style: 'margin:0 0 12px' });
   const status = h('div');
-  const progress = h('p', { class: 'small', style: 'margin:8px 0 0;text-align:center' });
+  const actBtn = h('button', { class: 'btn block', type: 'button', onclick: () => act() }, 'Start');
   const barText = h('span', { class: 'small' });
-  const barBtn = h('button', { class: 'btn', type: 'button', onclick: () => toggle() }, 'Sign');
-  const scrim = h('div', { class: 'scrim', hidden: true, onclick: () => toggle(false) });
+  const barBtn = h('button', { class: 'btn', type: 'button', onclick: () => act() }, 'Start');
 
   const side = h('aside', { class: 'side' },
     h('div', { class: 'sheet-bar', onclick: (e) => { if (e.target !== barBtn) toggle(); } },
@@ -71,53 +172,16 @@ async function main() {
       h('h1', {}, doc.title),
       h('p', { class: 'muted' }, `From ${doc.sender.name} for ${doc.signer.name}`),
       doc.message ? h('p', { style: 'white-space:pre-wrap;border-left:3px solid var(--line);padding-left:12px;font-size:14px' }, doc.message) : null,
-      h('p', { class: 'small', style: 'margin:0' }, 'Read the whole document, adopt your signature, then agree and sign.')),
+      h('a', { class: 'inline-dl', href: api('pdf') + '&download=1', download: '' }, 'Download a copy (PDF)')),
     h('div', { class: 'card' },
-      h('h2', {}, '1. Adopt your signature'),
-      h('label', { class: 'f' }, 'Full legal name', nameIn),
-      pad.el,
-      h('p', { class: 'date-note' }, 'Signing date: ', h('strong', {}, today()), '. It is added next to your signature automatically.'),
-      h('div', { style: 'margin-top:10px' }, adoptBtn)),
-    h('div', { class: 'card' },
-      h('h2', {}, '2. Agree and sign'),
-      h('label', { class: 'check' }, consent, h('span', {}, doc.consent)),
-      signBtn, progress, status));
+      h('h2', {}, 'Your signature'),
+      sigPreview),
+    h('div', { class: 'card hide-sm' }, progress, actBtn, status));
 
-  // Snackbar shown when someone taps a signature or date field before adopting a signature.
-  const svg = (d) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('aria-hidden', 'true'); el.innerHTML = d; return el; };
-  const toastText = h('p', { class: 'toast-text' });
-  const toast = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite', hidden: true },
-    h('span', { class: 'toast-icon' }, svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>')),
-    h('div', { class: 'toast-body' },
-      h('p', { class: 'toast-title' }, 'Your signature and date fill in for you'),
-      toastText,
-      h('div', { class: 'toast-actions' },
-        h('button', { type: 'button', class: 'toast-dismiss', onclick: () => hideToast() }, 'Dismiss'),
-        h('button', { type: 'button', class: 'toast-go', onclick: () => { hideToast(); goSign(); } }, 'Sign now', svg('<path d="m9 6 6 6-6 6"/>')))),
-    h('button', { type: 'button', class: 'toast-x', 'aria-label': 'Close', onclick: () => hideToast() }, svg('<path d="M6 6l12 12M18 6 6 18"/>')));
-  let toastTimer;
-  function showToast() {
-    toastText.textContent = mobile.matches
-      ? 'Tap the Sign button below and the date will be applied automatically after a signature has been approved.'
-      : 'Adopt your signature in the panel on the right and the date will be applied automatically after a signature has been approved.';
-    toast.hidden = false;
-    requestAnimationFrame(() => toast.classList.add('show'));
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, 8000);
-  }
-  function hideToast() { toast.classList.remove('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast.hidden = true), 250); }
-  function goSign() {
-    if (mobile.matches) toggle(true);
-    else { side.scrollTop = 0; nameIn.focus({ preventScroll: true }); pad.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-  }
-
-  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side), scrim, toast);
+  app.replaceChildren(h('div', { class: 'layout' }, h('div', { class: 'doc' }, pagesEl), side), dlg);
 
   function toggle(open = !side.classList.contains('open')) {
-    if (open) hideToast();
     side.classList.toggle('open', open);
-    scrim.hidden = !open || !mobile.matches;
-    barBtn.textContent = open ? 'Close' : 'Sign';
     if (open) side.scrollTop = 0;
   }
 
@@ -125,9 +189,9 @@ async function main() {
   if (!pdfRes.ok) return error('Could not load the PDF.');
   const pages = await renderPdf(new Uint8Array(await pdfRes.arrayBuffer()), pagesEl);
 
-  // Overlay the signer's fields. Signature, name and date fill in once a signature is adopted.
+  // ---- Fields ----
   const boxes = doc.fields.map((f) => {
-    const box = h('div', { class: 'field todo', title: TYPE_LABEL[f.type] });
+    const box = h('div', { class: 'field', title: TYPE_LABEL[f.type] });
     Object.assign(box.style, { left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%' });
     pages[f.page]?.append(box);
     return { f, box };
@@ -136,63 +200,94 @@ async function main() {
     if (f.type === 'text') {
       const input = h('input', { type: 'text', placeholder: f.label || 'Type here', 'aria-label': f.label || 'Text field',
         oninput: () => { values[f.index] = input.value; refresh(); } });
-      box.classList.remove('todo');
+      box.classList.add('text');
       box.append(input);
-    } else {
-      box.addEventListener('click', () => { if (!sigPng) showToast(); });
+    } else if (f.type === 'signature') {
+      box.setAttribute('role', 'button'); box.tabIndex = 0;
+      const go = () => (sigPng ? (signedIdx.has(f.index) ? openAdopt() : signField(f.index)) : openAdopt(f.index));
+      box.addEventListener('click', go);
+      box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     }
   }
+  function signField(i) { signedIdx.add(i); refresh(); setTimeout(() => next(true), 250); }
 
-  function adopt() {
-    status.replaceChildren();
-    if (!nameIn.value.trim()) { status.replaceChildren(h('div', { class: 'msg err' }, 'Type your full name first.')); return false; }
-    const png = pad.toPng();
-    if (!png) { status.replaceChildren(h('div', { class: 'msg err' }, 'Draw or type your signature first.')); pad.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
-    sigPng = png;
-    adoptBtn.textContent = 'Signature adopted ✓ (update)';
-    refresh();
-    return true;
-  }
+  const todo = () => boxes.filter(({ f }) =>
+    f.type === 'signature' ? !signedIdx.has(f.index) : f.type === 'text' ? !values[f.index]?.trim() : false);
 
   function refresh() {
-    let left = 0;
+    const anySigned = signedIdx.size > 0;
     for (const { f, box } of boxes) {
-      if (f.type === 'text') { if (!values[f.index]?.trim()) left++; continue; }
-      box.classList.toggle('todo', !sigPng);
-      box.classList.toggle('done', !!sigPng);
-      if (!sigPng) { box.replaceChildren(f.type === 'signature' ? 'Sign here' : f.type === 'date' ? h('span', { class: 'date-preview' }, today()) : TYPE_LABEL[f.type]); continue; }
-      if (f.type === 'signature') box.replaceChildren(h('img', { src: sigPng, alt: 'Your signature' }));
-      else if (f.type === 'name') box.replaceChildren(nameIn.value.trim());
-      else box.replaceChildren(today());
+      if (f.type === 'text') { box.classList.toggle('need', !values[f.index]?.trim()); continue; }
+      const done = f.type === 'signature' ? signedIdx.has(f.index) : anySigned;
+      box.classList.toggle('done', done);
+      box.classList.toggle('sign-tag', f.type === 'signature' && !done);
+      box.classList.toggle('auto', f.type !== 'signature' && !done);
+      if (f.type === 'signature') {
+        box.replaceChildren(done ? h('img', { src: sigPng, alt: 'Your signature' })
+          : h('span', { class: 'tag' }, svgEl('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), 'Sign'));
+        box.title = done ? 'Signed. Click to change your signature.' : 'Click to sign';
+      } else if (f.type === 'name') box.replaceChildren(done ? nameIn.value.trim() : h('span', { class: 'date-preview' }, nameIn.value.trim() || 'Full name'));
+      else box.replaceChildren(done ? today() : h('span', { class: 'date-preview' }, today()));
     }
-    const steps = [];
-    if (!sigPng) steps.push('adopt your signature');
-    if (left) steps.push(`fill ${left} field${left > 1 ? 's' : ''}`);
-    if (!consent.checked) steps.push('agree to sign electronically');
-    progress.textContent = steps.length ? `To finish: ${steps.join(', ')}` : 'Ready to sign';
-    barText.textContent = sigPng && !left ? (consent.checked ? 'Ready to sign' : 'Agree to finish') : `${doc.fields.length} field${doc.fields.length === 1 ? '' : 's'} to sign`;
-    signBtn.disabled = !!left || !consent.checked || !sigPng;
+    sigPreview.replaceChildren(sigPng
+      ? h('div', {}, h('div', { class: 'my-sig-img' }, h('img', { src: sigPng, alt: 'Your adopted signature' })),
+          h('button', { class: 'link-btn', type: 'button', onclick: () => openAdopt() }, 'Change'))
+      : h('div', {}, h('p', { class: 'muted', style: 'margin:0 0 10px' }, 'Not adopted yet.'),
+          h('button', { class: 'btn ghost block', type: 'button', onclick: () => openAdopt() }, 'Adopt your signature')));
+
+    const total = boxes.filter(({ f }) => f.type === 'signature' || f.type === 'text').length;
+    const left = todo().length;
+    const label = !sigPng ? 'Start' : left ? 'Next' : 'Finish';
+    actBtn.textContent = barBtn.textContent = label;
+    for (const b of [actBtn, barBtn]) { b.classList.toggle('finish', label === 'Finish'); b.classList.toggle('next', label === 'Next'); }
+    progress.textContent = !sigPng ? 'Adopt your signature, then click each Sign tag.'
+      : left ? `${total - left} of ${total} done. Click Next to go to the next one.` : 'All set. Click Finish to sign the document.';
+    barText.textContent = !sigPng ? `${total} to sign · Details` : left ? `${total - left} of ${total} done · Details` : 'Ready to finish · Details';
   }
   refresh();
 
+  // Scroll the document to the next field that still needs the signer.
+  function next(soft = false) {
+    const t = todo()[0];
+    boxes.forEach(({ box }) => box.classList.remove('current'));
+    if (!t) return;
+    t.box.classList.add('current');
+    if (!soft || !inView(t.box)) t.box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (t.f.type === 'text') t.box.querySelector('input').focus({ preventScroll: true });
+  }
+  function inView(el) {
+    const r = el.getBoundingClientRect(), c = el.closest('.doc').getBoundingClientRect();
+    return r.top >= c.top && r.bottom <= c.bottom;
+  }
+  function act() {
+    if (!sigPng) return openAdopt();
+    if (todo().length) return next();
+    submit();
+  }
+
+  // Open the dialog right away once the document is on screen.
+  openAdopt();
+
   async function submit() {
-    signBtn.disabled = true;
-    signBtn.textContent = 'Signing…';
+    actBtn.disabled = barBtn.disabled = true;
+    actBtn.textContent = barBtn.textContent = 'Signing…';
     status.replaceChildren();
     try {
       const res = await fetch('/api/esign/sign', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ d, t, consent: consent.checked, name: nameIn.value.trim(), signature: sigPng, values }),
+        body: JSON.stringify({ d, t, consent: agreed, name: nameIn.value.trim(), signature: sigPng, values }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || 'Signing failed.');
       window.scrollTo(0, 0);
-      scrim.remove();
-      doneView(doc, out.emailed);
+      const fresh = await fetch(api('doc') + '&preview=1').then((r) => r.json()).catch(() => null);
+      doneView(fresh?.status === 'completed' ? fresh : { ...doc, completedAt: new Date().toISOString() }, out.emailed);
     } catch (e) {
-      status.replaceChildren(h('div', { class: 'msg err' }, e.message));
-      signBtn.textContent = 'Sign document';
+      actBtn.disabled = barBtn.disabled = false;
       refresh();
+      if (mobile.matches) toggle(true);
+      status.replaceChildren(h('div', { class: 'msg err' }, e.message));
+      side.querySelector('.sheet-bar .small').textContent = e.message;
     }
   }
 }
