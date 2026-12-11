@@ -271,6 +271,18 @@ async function list(req) {
   })));
 }
 
+/** Everything about one proposal, for the dashboard's detail and edit screens. */
+async function getOne(req, q) {
+  const p = await load(q.get('id'));
+  if (!p) return fail('Not found.', 404);
+  let signDoc = null;
+  if (p.signDocId) {
+    const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
+    if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
+  }
+  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc });
+}
+
 async function remove(req) {
   const b = await req.json().catch(() => ({}));
   if (!validId(b.id)) return fail('Not found.', 404);
@@ -301,6 +313,7 @@ export default async (req, context) => {
     if (env('ESIGN_ADMIN_PASSWORD').length < 12) return fail('ESIGN_ADMIN_PASSWORD is missing or too short on this deploy.', 503);
     if (!isAdmin(req)) return fail('Wrong password.', 401);
     if (req.method === 'GET' && route === 'list') return await list(req);
+    if (req.method === 'GET' && route === 'get') return await getOne(req, q);
     if (req.method === 'POST' && route === 'save') return await upsert(req, context);
     if (req.method === 'POST' && route === 'send') return await send(req);
     if (req.method === 'POST' && route === 'delete') return await remove(req);

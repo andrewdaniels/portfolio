@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="top">
-    <span class="brand"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</span>
+    <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</a>
     <span class="spacer"></span>
     <a class="btn ghost sm" id="jumpAccept" href="#accept" hidden>Accept proposal</a>
   </header>
@@ -35,6 +35,8 @@ const q = new URLSearchParams(location.search);
 const P = q.get('p'), T = q.get('t');
 const admin = q.get('admin') === '1';
 let pw = sessionStorage.getItem('esign-pw') || '';
+// The logo takes Andrew back to his dashboard, and clients to the portfolio.
+if (admin) { $('#brand').href = `/sign/admin/#proposal/${P}`; $('#brand').title = 'Back to dashboard'; }
 
 const longDate = (s) => new Date(s.length === 10 ? s + 'T12:00:00Z' : s).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 const shortTime = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
