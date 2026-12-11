@@ -1,6 +1,21 @@
 // Shared helpers for the e-signature tool (netlify/functions/esign.mjs).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, rgb } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { FIGTREE_REGULAR, FIGTREE_BOLD } from './figtree.mjs';
+
+/** Embeds Figtree (regular and bold) into a PDF, once per document. */
+const fontCache = new WeakMap();
+export async function figtree(pdf) {
+  if (!fontCache.has(pdf)) {
+    pdf.registerFontkit(fontkit);
+    fontCache.set(pdf, Promise.all([
+      pdf.embedFont(Buffer.from(FIGTREE_REGULAR, 'base64'), { subset: false }),
+      pdf.embedFont(Buffer.from(FIGTREE_BOLD, 'base64'), { subset: false }),
+    ]).then(([regular, bold]) => ({ regular, bold })));
+  }
+  return fontCache.get(pdf);
+}
 
 export const env = (k, d = '') => (globalThis.Netlify?.env?.get(k) ?? process.env[k] ?? d);
 
@@ -42,7 +57,7 @@ export const fmtDate = (iso) =>
  * values: { [fieldIndex]: { signaturePng?: Uint8Array, text?: string } }
  */
 export async function stampFields(pdf, fields, values) {
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const { regular: font } = await figtree(pdf);
   const pages = pdf.getPages();
   const imgCache = new Map();
   for (const [i, f] of fields.entries()) {
@@ -71,8 +86,7 @@ export async function stampFields(pdf, fields, values) {
 
 /** Appends a "Certificate of completion" page with the audit trail. */
 export async function appendCertificate(pdf, meta) {
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const { regular: font, bold } = await figtree(pdf);
   let page = pdf.addPage([612, 792]);
   const ink = rgb(0.06, 0.08, 0.09), soft = rgb(0.38, 0.4, 0.41);
   let y = 740;

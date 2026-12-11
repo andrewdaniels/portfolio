@@ -1,7 +1,7 @@
 // Builds the Statement of Work PDF from an accepted proposal, appended to the MSA template
 // when there is one, with signature fields placed on the final page.
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { winAnsiText, fmtDate } from './esign.mjs';
+import { PDFDocument, rgb } from 'pdf-lib';
+import { winAnsiText, fmtDate, figtree } from './esign.mjs';
 
 const W = 612, H = 792, M = 64; // US Letter, 64pt margins
 const INK = rgb(0.063, 0.078, 0.086), SOFT = rgb(0.384, 0.4, 0.412), LINE = rgb(0.86, 0.88, 0.9);
@@ -24,8 +24,7 @@ export function blocks(text) {
 export async function buildSow({ proposal, msaBytes, acceptedAt }) {
   const pdf = msaBytes ? await PDFDocument.load(msaBytes) : await PDFDocument.create();
   const offset = pdf.getPageCount();
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const { regular: font, bold } = await figtree(pdf);
   const t = (s) => winAnsiText(s);
 
   let page, y;

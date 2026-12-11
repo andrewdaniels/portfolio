@@ -102,7 +102,28 @@ function render(p) {
     thread(p, part.id)));
 
   app.replaceChildren(h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)));
+  noWidows();
+  fitTitle();
 }
+
+// Keep the last two words of headings and paragraphs together, for browsers without text-wrap: pretty.
+function noWidows() {
+  for (const el of app.querySelectorAll('h1, h2, h3, p, li')) {
+    const last = [...el.childNodes].reverse().find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (last && last.textContent.trim().split(/\s+/).length > 2) last.textContent = last.textContent.replace(/\s+(\S+\s*)$/, '\u00a0$1');
+  }
+}
+
+// The title stays on one or two lines: shrink it only if it would need a third.
+function fitTitle() {
+  const t = $('.cover h1');
+  if (!t) return;
+  t.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(t).fontSize);
+  const lines = () => Math.round(t.getBoundingClientRect().height / (size * 1.02));
+  while (lines() > 2 && size > 22) { size -= 2; t.style.fontSize = size + 'px'; }
+}
+addEventListener('resize', () => fitTitle());
 
 function timeline(rows) {
   return h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
