@@ -257,17 +257,16 @@ html.mini .doc { border: 0; border-radius: 0; }
 .cs-bento a { display: block; position: relative; overflow: hidden; border-radius: 8px; background: var(--line); }
 .cs-bento img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; transition: transform .4s ease; }
 .cs-bento a:hover img { transform: scale(1.02); }
-/* One frame per count: the grid has a fixed shape and every image fills its cell. */
-.cs-bento[data-n="1"] { grid-template-columns: 1fr; aspect-ratio: 16 / 9; }
-.cs-bento[data-n="2"] { aspect-ratio: 8 / 3; }
-.cs-bento[data-n="3"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 16 / 9; }
-.cs-bento[data-n="3"] a:first-child { grid-row: span 2; }
-.cs-bento[data-n="4"] { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 2 / 1; }
-.cs-bento[data-n="4"] a:first-child { grid-row: span 2; }
-.cs-bento[data-n="4"] a:last-child { grid-column: span 2; }
+/* The first shot runs full width. Under it: a three-quarter shot with two stacked beside it. */
+.cs-bento > a { aspect-ratio: 16 / 9; }
+.cs-bento > a:first-child { grid-column: 1 / -1; }
+.cs-bento[data-n="2"] { grid-template-columns: 1fr; }
+.cs-bento[data-n="4"] { grid-template-columns: 3fr 1fr; }
+.cs-bento[data-n="4"] > a:nth-child(2) { grid-row: span 2; aspect-ratio: 16 / 10; }
+.cs-bento[data-n="4"] > a:nth-child(n+3) { aspect-ratio: auto; }
 @media (max-width: 560px) {
-  .cs-bento[data-n] { grid-template-columns: 1fr 1fr; grid-template-rows: none; aspect-ratio: auto; }
-  .cs-bento[data-n] a { aspect-ratio: 4 / 3; grid-row: auto; grid-column: auto; }
-  .cs-bento[data-n] a:first-child, .cs-bento[data-n="1"] a, .cs-bento[data-n="4"] a:last-child { grid-column: 1 / -1; aspect-ratio: 16 / 10; }
+  .cs-bento[data-n="4"] { grid-template-columns: 1fr 1fr; }
+  .cs-bento[data-n="4"] > a:nth-child(2) { grid-row: auto; grid-column: 1 / -1; }
+  .cs-bento[data-n="4"] > a:nth-child(n+3) { aspect-ratio: 4 / 3; }
 }
 .cs-link { display: inline-block; margin-top: 12px; font-size: 14px; font-weight: 500; color: var(--ink); }
