@@ -270,3 +270,17 @@ html.mini .doc { border: 0; border-radius: 0; }
   .cs-bento[data-n="4"] > a:nth-child(n+3) { aspect-ratio: 4 / 3; }
 }
 .cs-link { display: inline-block; margin-top: 12px; font-size: 14px; font-weight: 500; color: var(--ink); }
+
+/* ---- Comment composer: send button inside a field that grows; scrollbar on the card's edge ---- */
+.threads { margin: 0 -20px 12px -4px; padding: 0 20px 0 4px; scrollbar-gutter: auto; }
+.c-field { position: relative; display: flex; align-items: flex-end; gap: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 6px 6px 6px 12px; transition: border-color .15s ease; }
+.c-field:focus-within { border-color: var(--ink); }
+.c-form .c-field textarea { flex: 1; min-width: 0; min-height: 0; border: 0; border-radius: 0; padding: 5px 0; background: transparent; resize: none; overflow-y: hidden; line-height: 1.45; max-height: 240px; }
+.c-form .c-field textarea:focus { border: 0; }
+.c-send { appearance: none; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: var(--ink); color: var(--on-ink, #fff); cursor: pointer; transition: opacity .15s ease, transform .1s ease; }
+.c-send:disabled { opacity: .28; cursor: default; }
+.c-send:not(:disabled):active { transform: scale(.94); }
+.c-form .c-err:empty { display: none; }
+.c-form .c-err { margin-top: 6px; }
+.c-reply-form .c-field { border-radius: 10px; }
+@media (max-width: 1239px) { .threads { margin-right: -18px; padding-right: 18px; } }

@@ -300,15 +300,25 @@ function openComments(p, sectionId, focus) {
     openComments(p, sectionId, !parent);
     return true;
   };
+  const svg = (d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
+  // A comment field with its send button inside. It grows with the text (up to a point, then
+  // scrolls). Cmd/Ctrl+Enter sends; Escape cancels a reply.
   const composer = (parent, placeholder, label, onCancel) => {
-    const input = h('textarea', { rows: parent ? 2 : 3, placeholder, 'aria-label': placeholder,
-      onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) btn.click(); } });
+    const input = h('textarea', { rows: 1, placeholder, 'aria-label': placeholder,
+      oninput: () => { fit(); btn.disabled = !input.value.trim(); },
+      onkeydown: (e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); btn.click(); }
+        if (e.key === 'Escape' && parent) onCancel();
+      },
+      onblur: () => { if (parent && !input.value.trim()) setTimeout(() => { if (!form.contains(document.activeElement)) onCancel(); }, 120); } });
+    const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 240)}px`; input.style.overflowY = input.scrollHeight > 240 ? 'auto' : 'hidden'; };
     const err = h('p', { class: 'c-err' });
-    const btn = h('button', { class: 'btn sm', type: 'button', onclick: () => { const t = input.value.trim(); if (!t) return input.focus(); send(t, parent, btn, err); } }, label);
-    const form = h('div', { class: parent ? 'c-form c-reply-form' : 'c-form' }, input,
-      parent ? null : h('p', { class: 'c-note' }, `${other} will get an email with your comment.`),
-      h('div', { class: 'c-actions' }, err, h('button', { class: 'btn sm ghost', type: 'button', onclick: onCancel }, 'Cancel'), btn));
+    const btn = h('button', { class: 'c-send', type: 'button', disabled: true, 'aria-label': label, title: `${label} (⌘ Enter)`,
+      onclick: () => { const t = input.value.trim(); if (!t) return input.focus(); send(t, parent, btn, err); } },
+      svg('<path d="M12 19V5M5 12l7-7 7 7"/>'));
+    const form = h('div', { class: parent ? 'c-form c-reply-form' : 'c-form' }, h('div', { class: 'c-field' }, input, btn), err);
     form.input = input;
+    requestAnimationFrame(fit);
     return form;
   };
   const one = (c, reply) => h('div', { class: `comment ${c.author}${reply ? ' reply' : ''}` },
