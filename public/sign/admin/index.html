@@ -170,7 +170,41 @@ async function home() {
       : emptyState(...empty));
   };
   render();
-  app.replaceChildren(h('div', { class: 'card' }, tabs, propErr ? h('div', { class: 'msg err' }, `Proposals: ${propErr}`) : null, body));
+  app.replaceChildren(h('div', { class: 'dash' },
+    h('div', { class: 'card' }, tabs, propErr ? h('div', { class: 'msg err' }, `Proposals: ${propErr}`) : null, body),
+    feed(props, docs)));
+}
+
+// Everything that happened across proposals and documents, newest first.
+const docKind = (l) => l.startsWith('Signed') ? 'signed' : l.startsWith('Signing link emailed') ? 'sent' : l.startsWith('Viewed') ? 'viewed' : l.startsWith('Consented') ? 'skip' : 'other';
+function feed(props, docs) {
+  const all = [
+    ...props.flatMap((p) => (p.activity || []).map((a) => ({ ...a, title: p.title, href: `#proposal/${p.id}` }))),
+    // Agreements made from a proposal already show in that proposal's activity.
+    ...docs.filter((d) => !props.some((p) => p.signDocId === d.id)).flatMap((d) => (d.events || []).map((e) => ({ at: e.at, kind: docKind(e.label), label: e.label.replace(/ <[^>]+>$/, ''), title: d.title, href: `#doc/${d.id}` }))),
+  ].filter((a) => a.kind !== 'skip').sort((a, b) => b.at.localeCompare(a.at));
+  const ago = (s) => {
+    const m = Math.round((Date.now() - Date.parse(s)) / 60000);
+    if (m < 1) return 'Just now';
+    if (m < 60) return `${m}m ago`;
+    if (m < 1440) return `${Math.round(m / 60)}h ago`;
+    if (m < 10080) return `${Math.round(m / 1440)}d ago`;
+    return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+  let shown = 12;
+  const list = h('ol', { class: 'act-list' });
+  const more = h('button', { class: 'btn ghost sm feed-more', type: 'button', onclick: () => { shown += 20; draw(); } }, 'Show more');
+  const draw = () => {
+    list.replaceChildren(...all.slice(0, shown).map((a) => h('li', { class: `act-item k-${a.kind}` }, h('span', { class: 'act-dot' }),
+      h('a', { class: 'feed-link', href: a.href },
+        h('p', { class: 'act-label' }, a.label),
+        h('p', { class: 'act-detail' }, a.title),
+        h('time', { datetime: a.at, title: new Date(a.at).toLocaleString() }, ago(a.at))))));
+    more.hidden = shown >= all.length;
+  };
+  draw();
+  return h('aside', { class: 'side-card dash-feed', 'aria-label': 'Activity' }, h('h2', {}, 'Activity'),
+    all.length ? [list, more] : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing yet. Sends, views, comments and signatures show up here.'));
 }
 
 async function docDetail(id) {

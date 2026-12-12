@@ -5,6 +5,7 @@ import { TEMPLATES } from '/sign/admin/templates.js';
 import { setFocus, pill } from '/sign/admin/focus.js';
 import { sendDialog } from '/sign/admin/send-dialog.js';
 import { icon } from '/sign/admin/icons.js';
+import { pickCaseStudies } from '/sign/admin/case-picker.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -17,6 +18,26 @@ const papi = async (path, opts = {}) => {
   if (!res.ok) throw new Error(out.error || `Request failed (${res.status})`);
   return out;
 };
+/** Shrinks an image to at most 2400px on its long side and uploads it. Returns its URL. */
+async function uploadImage(f) {
+  let blob = f;
+  if (f.type !== 'image/gif') {
+    try {
+      const bmp = await createImageBitmap(f);
+      const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const as = (type, q) => new Promise((r) => c.toBlob(r, type, q));
+      let out = await as('image/webp', 0.86);
+      if (!out || out.type !== 'image/webp') out = await as('image/jpeg', 0.88); // Safari can't encode WebP
+      if (out && out.size < f.size * 1.2) blob = out;
+    } catch { /* upload the original */ }
+  }
+  const res = await fetch('/api/proposals/upload', { method: 'POST', headers: { 'Content-Type': blob.type, Authorization: `Bearer ${ctx.pw()}` }, body: blob });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || `Upload failed (${res.status})`);
+  return out.url;
+}
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const proposalTone = (p) => p.status === 'accepted' ? 'ok' : p.status === 'sent' ? 'info' : 'neutral';
@@ -83,16 +104,16 @@ export async function proposalEditor(id, preset, presetId = '') {
     const add = (r, focus) => {
       const row = make(r);
       const del = opts.sortable
-        ? h('button', { class: 'row-tool row-x', type: 'button', title: 'Remove section', 'aria-label': 'Remove section', onclick: () => { row.remove(); recalc(); } }, icon('trash', 16))
+        ? h('button', { class: 'row-tool row-x', type: 'button', title: `Remove ${opts.noun || 'section'}`, 'aria-label': `Remove ${opts.noun || 'section'}`, onclick: () => { row.remove(); recalc(); } }, icon('trash', 16))
         : h('button', { class: 'btn ghost sm row-x', type: 'button', title: 'Remove', onclick: () => { row.remove(); recalc(); } }, '✕');
-      if (opts.sortable) row.prepend(h('button', { class: 'row-tool drag', type: 'button', title: 'Drag to reorder', 'aria-label': 'Move section. Use the up and down arrow keys.' }, icon('grip', 16)));
+      if (opts.sortable) row.prepend(h('button', { class: 'row-tool drag', type: 'button', title: 'Drag to reorder', 'aria-label': `Move ${opts.noun || 'section'}. Use the up and down arrow keys.` }, icon('grip', 16)));
       row.append(del);
       wrap.append(row);
       if (focus) row.querySelector('input, textarea')?.focus();
     };
     rows.forEach((r) => add(r));
     if (opts.sortable) sortable(wrap);
-    return { el: h('div', {}, wrap, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => add({}, true) }, addLabel)), wrap };
+    return { el: h('div', {}, wrap, h('div', { class: 'row-adds' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => add({}, true) }, addLabel))), wrap, add };
   };
   let n = p.sections.length;
   const sections = list(p.sections, (s) => h('div', { class: 'section-row', 'data-id': s.id || `s${++n}` },
@@ -104,6 +125,45 @@ export async function proposalEditor(id, preset, presetId = '') {
   const pricing = list(p.pricing.items, (r) => h('div', { class: 'row-grid p-row' },
     input(r.item, { placeholder: 'Item' }), input(r.detail, { placeholder: 'Details' }),
     input(r.amount, { inputmode: 'decimal', placeholder: '0', class: 'amt', oninput: () => recalc() })), '+ Add line item');
+  // Selected work: case studies appended to the proposal. Each is a title, up to three
+  // sentences and up to four images, from the portfolio or uploaded here.
+  const sentenceCount = (t) => { t = t.trim(); return t ? (t.match(/[.!?]+(?=\s|$)/g) || []).length + (/[.!?]$/.test(t) ? 0 : 1) : 0; };
+  const csRow = (c) => {
+    const imgs = [...(c.images || [])];
+    let busy = 0;
+    const grid = h('div', { class: 'cs-imgs' });
+    const note = h('p', { class: 'cs-note', 'aria-live': 'polite' });
+    const desc = autogrow(area(c.description, 1, { class: 'ghost g-body cs-desc', placeholder: 'Up to three sentences: what you delivered and the platforms you designed for.', 'aria-label': 'Case study description' }));
+    const count = () => { const n = sentenceCount(desc.value); note.textContent = n > 3 ? `${n} sentences. Keep it to three or fewer.` : ''; };
+    desc.addEventListener('input', count);
+    const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif', multiple: true, hidden: true, onchange: async () => {
+      const files = [...file.files].slice(0, 4 - imgs.length - busy);
+      file.value = '';
+      busy += files.length; draw();
+      for (const f of files) {
+        try { imgs.push(await uploadImage(f)); } catch (e) { note.textContent = e.message; }
+        busy--; draw();
+      }
+    } });
+    const draw = () => {
+      grid.dataset.n = imgs.length + busy;
+      grid.replaceChildren(
+        ...imgs.map((u, i) => h('div', { class: 'cs-img' }, h('img', { src: u, alt: '' }),
+          h('button', { type: 'button', class: 'cs-x', title: 'Remove image', 'aria-label': 'Remove image', onclick: () => { imgs.splice(i, 1); draw(); } }, icon('x', 14)))),
+        ...Array.from({ length: busy }, () => h('div', { class: 'cs-img loading' }, h('span', {}, 'Uploading…'))),
+        ...(imgs.length + busy < 4 ? [h('button', { type: 'button', class: 'cs-add', onclick: () => file.click() }, h('span', { 'aria-hidden': 'true' }, '+'), imgs.length ? 'Add image' : 'Add up to 4 images')] : []));
+    };
+    const title = input(c.title, { class: 'ghost g-h cs-title', placeholder: 'Project name', 'aria-label': 'Case study title' });
+    const row = h('div', { class: 'section-row cs-row' }, title, desc, note, grid, file);
+    row.csData = () => ({ title: title.value, description: desc.value, link: c.link || '', images: [...imgs] });
+    draw(); count();
+    return row;
+  };
+  const cases = list(p.caseStudies || [], csRow, '+ New case study', { sortable: true, noun: 'case study' });
+  cases.el.querySelector('.row-adds').prepend(h('button', { class: 'btn ghost sm', type: 'button', onclick: () =>
+    pickCaseStudies([...cases.wrap.children].map((r) => r.csData().title), (picked) => picked.forEach((x) =>
+      cases.add({ title: x.title, description: x.description, link: x.link, images: x.images.slice(0, 4) }))) }, '+ Add from portfolio'));
+
   function recalc() {
     const sum = [...pricing.wrap.querySelectorAll('.amt')].reduce((s, i) => s + (Number(i.value.replace(/[$,\s]/g, '')) || 0), 0);
     totalEl.textContent = money(sum);
@@ -115,6 +175,7 @@ export async function proposalEditor(id, preset, presetId = '') {
     client: { name: cName.value, email: cEmail.value, company: cCompany.value, title: cTitle.value, legalName: cLegal.value, entity: cEntity.value, address: cAddress.value },
     agreement: { revisions: aRev.value, hourlyRate: aRate.value, outOfScope: aOut.value, clientInputs: aInputs.value, specificTerms: aTerms.value },
     sections: [...sections.wrap.children].map((r) => ({ id: r.dataset.id, heading: r.querySelector('.r-heading').value, body: r.querySelector('.r-body').value })),
+    caseStudies: [...cases.wrap.children].map((r) => r.csData()),
     timeline: [...timeline.wrap.children].map((r) => { const [a, b, c] = r.querySelectorAll('input'); return { phase: a.value, duration: b.value, detail: c.value }; }),
     pricing: { currency: 'USD', terms: terms.value,
       items: [...pricing.wrap.children].map((r) => { const [a, b, c] = r.querySelectorAll('input'); return { item: a.value, detail: b.value, amount: Number(c.value.replace(/[$,\s]/g, '')) || 0 }; }) },
@@ -152,7 +213,7 @@ export async function proposalEditor(id, preset, presetId = '') {
       sections: tpl.sections.map((x, k) => ({ id: `s${k + 1}`, ...x })),
       timeline: tpl.timeline.map((x) => ({ ...x })),
       pricing: { currency: 'USD', items: tpl.items.map((x) => ({ ...x, amount: '' })), terms: cur.pricing.terms },
-      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope },
+      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope }, caseStudies: cur.caseStudies,
     }, tpl.id);
   };
   const templates = id ? null : h('div', { class: 'tpl-strip' },
@@ -183,6 +244,9 @@ export async function proposalEditor(id, preset, presetId = '') {
         h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
         h('p', { class: 'p-total' }, 'Total ', totalEl),
         field('Payment terms', terms)),
+      part('Selected work',
+        h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'Case studies shown at the end of the proposal. Add them from your portfolio or upload your own images.'),
+        cases.el),
       part('Agreement',
         h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
         h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),

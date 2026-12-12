@@ -43,6 +43,7 @@ const isEmail = (s) => /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(s || '');
 
 // ---------- shape ----------
 const str = (s, n) => String(s ?? '').trim().slice(0, n);
+const IMG_URL = /^(\/media\/[\w./-]+\.(?:webp|png|jpe?g|gif|avif)|\/api\/proposals\/image\?k=[a-f0-9]{18})$/;
 function clean(d) {
   const c = d.client || {}, a = d.agreement || {};
   const client = {
@@ -75,6 +76,13 @@ function clean(d) {
     },
     validUntil: /^\d{4}-\d{2}-\d{2}$/.test(d.validUntil || '') ? d.validUntil : '',
     agreement,
+    // Past work shown at the end of the proposal: a title, a short description and up to four images,
+    // either from the portfolio (/media/...) or uploaded here (/api/proposals/image?k=...).
+    caseStudies: (Array.isArray(d.caseStudies) ? d.caseStudies : []).slice(0, 8).map((c) => ({
+      title: str(c.title, 160), description: str(c.description, 700),
+      link: /^\/projects\/[\w-]+\/?$/.test(c.link || '') ? c.link : '',
+      images: (Array.isArray(c.images) ? c.images : []).filter((u) => IMG_URL.test(u || '')).slice(0, 4),
+    })).filter((c) => c.title || c.images.length),
   };
   if (!p.title) throw new Error('Add a title.');
   if (!client.name) throw new Error("Add the client's name.");
@@ -102,6 +110,7 @@ function diff(a, b) {
   if (a.validUntil !== b.validUntil && b.validUntil) out.push(`Valid until ${fmtDate(b.validUntil + 'T12:00:00Z')}`);
   if (!same(a.client, b.client)) out.push('Updated client details');
   if (!same(a.agreement || {}, b.agreement || {})) out.push('Updated agreement terms');
+  if (!same(a.caseStudies || [], b.caseStudies || [])) out.push('Updated the selected work');
   return out;
 }
 
@@ -111,7 +120,7 @@ const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
 const publicView = (p) => ({
   id: p.id, status: p.status, title: p.title, subtitle: p.subtitle, client: p.client, intro: p.intro,
-  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement,
+  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement, caseStudies: p.caseStudies || [],
   createdAt: p.createdAt, sentAt: p.sentAt, acceptedAt: p.acceptedAt, acceptedBy: p.acceptedBy,
   sender: { name: p.sender.name }, comments: p.comments, settings: settings(p),
 });
@@ -165,7 +174,7 @@ async function comment(req, context) {
   if (!admin && !settings(p).comments) return fail('Comments are turned off for this proposal.', 403);
   const text = str(b.text, 2000);
   if (!text) return fail('Write a comment first.');
-  const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro'].includes(b.section)
+  const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro', 'work'].includes(b.section)
     ? b.section : 'general';
   // A reply joins the thread of an existing comment in the same section (threads are one level deep).
   const root = b.parent && p.comments.find((x) => x.id === b.parent && x.section === section);
@@ -195,7 +204,7 @@ async function comment(req, context) {
   return json({ ok: true, comment: c });
 }
 const sectionName = (p, id) =>
-  ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
+  ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', work: 'Selected work' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
 
 async function accept(req, context) {
   const b = await req.json().catch(() => ({}));
@@ -307,12 +316,34 @@ async function send(req) {
 async function list(req) {
   const st = store();
   const { blobs } = await st.list();
-  const all = await Promise.all(blobs.filter((b) => /^[a-f0-9]{18}\.json$/.test(b.key)).map((b) => st.get(b.key, { type: 'json' })));
+  const all = (await Promise.all(blobs.filter((b) => /^[a-f0-9]{18}\.json$/.test(b.key)).map((b) => st.get(b.key, { type: 'json' })))).filter(Boolean);
   const origin = new URL(req.url).origin;
-  return json(all.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => ({
+  // The latest few events per proposal feed the dashboard's activity column.
+  return json(await Promise.all(all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (p) => ({
     id: p.id, title: p.title, client: p.client, status: p.status, createdAt: p.createdAt, sentAt: p.sentAt,
     acceptedAt: p.acceptedAt, comments: p.comments.length, signDocId: p.signDocId, url: link(origin, p),
-  })));
+    activity: (await activity(p, true)).slice(0, 12).map(({ at, kind, label }) => ({ at, kind, label })),
+  }))));
+}
+
+// ---------- images for case studies ----------
+const IMG_TYPES = { 'image/webp': 1, 'image/png': 1, 'image/jpeg': 1, 'image/gif': 1, 'image/avif': 1 };
+async function uploadImage(req) {
+  const type = (req.headers.get('content-type') || '').split(';')[0].trim();
+  if (!IMG_TYPES[type]) return fail('Upload a WebP, PNG, JPEG, GIF or AVIF image.');
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength) return fail('That image is empty.');
+  if (buf.byteLength > 4.5 * 1024 * 1024) return fail('Images must be under 4.5 MB.');
+  const k = newId();
+  await store().set(`img/${k}`, buf, { metadata: { type } });
+  return json({ url: `/api/proposals/image?k=${k}` });
+}
+async function image(q) {
+  const k = q.get('k') || '';
+  if (!/^[a-f0-9]{18}$/.test(k)) return fail('Not found.', 404);
+  const r = await store().getWithMetadata(`img/${k}`, { type: 'arrayBuffer' });
+  if (!r) return fail('Not found.', 404);
+  return new Response(r.data, { headers: { 'Content-Type': r.metadata?.type || 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' } });
 }
 
 /** Everything about one proposal, for the dashboard's detail and edit screens. */
@@ -348,6 +379,7 @@ export default async (req, context) => {
   const q = url.searchParams;
   try {
     if (req.method === 'GET' && route === 'view') return await view(req, context, q);
+    if (req.method === 'GET' && route === 'image') return await image(q);
     if (req.method === 'POST' && route === 'comment') return await comment(req, context);
     if (req.method === 'POST' && route === 'accept') return await accept(req, context);
 
@@ -358,6 +390,7 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'save') return await upsert(req, context);
     if (req.method === 'POST' && route === 'send') return await send(req);
     if (req.method === 'POST' && route === 'delete') return await remove(req);
+    if (req.method === 'POST' && route === 'upload') return await uploadImage(req);
     if (req.method === 'GET' && route === 'agreement') return await previewAgreement(url.searchParams);
     return fail('Not found.', 404);
   } catch (e) {

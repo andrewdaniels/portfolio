@@ -688,3 +688,54 @@ body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
   .section-row .drag { left: 4px; width: 28px; }
   .section-row .row-x { right: 4px; }
 }
+
+/* ---- Selected work in the editor ---- */
+.row-adds { display: flex; flex-wrap: wrap; gap: 8px; }
+.cs-row { padding-bottom: 14px; }
+.cs-note { margin: 0; font-size: 13px; color: var(--warn, #b45309); }
+.cs-note:empty { display: none; }
+.cs-imgs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.cs-img, .cs-add { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; }
+.cs-img { background: var(--hover); border: 1px solid var(--line); }
+.cs-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cs-img.loading { display: grid; place-items: center; font-size: 12.5px; color: var(--soft); animation: csPulse 1.2s ease-in-out infinite alternate; }
+@keyframes csPulse { to { opacity: .55; } }
+.cs-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s ease; }
+.cs-img:hover .cs-x, .cs-x:focus-visible { opacity: 1; }
+.cs-add { appearance: none; display: grid; place-content: center; justify-items: center; gap: 2px; border: 1px dashed var(--line-strong); background: transparent; color: var(--soft); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; padding: 8px; text-align: center; }
+.cs-add span { font-size: 22px; line-height: 1; font-weight: 400; }
+.cs-add:hover { color: var(--ink); background: var(--hover); }
+.cs-imgs[data-n="0"] .cs-add { grid-column: 1 / -1; aspect-ratio: auto; min-height: 96px; }
+@media (hover: none) { .cs-x { opacity: 1; } }
+@media (max-width: 760px) { .cs-imgs { grid-template-columns: 1fr 1fr; } }
+
+/* Portfolio picker */
+.cp { width: min(760px, calc(100vw - 32px)); }
+.cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 0 8px; }
+.cp-card { appearance: none; display: grid; gap: 3px; align-content: start; text-align: left; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.cp-card strong { font-size: 14px; margin-top: 6px; }
+.cp-card > span:last-child { font-size: 12.5px; color: var(--soft); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s ease; }
+.cp-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s ease; }
+.cp-card:hover .cp-img img { transform: scale(1.03); }
+.cp-check { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 700; opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .15s ease; }
+.cp-card.on .cp-img { box-shadow: 0 0 0 2px var(--ink); }
+.cp-card.on .cp-check { opacity: 1; transform: none; }
+.cp-card:focus-visible { outline: none; }
+.cp-card:focus-visible .cp-img { box-shadow: 0 0 0 2px var(--line-strong); }
+.cp-card.added { opacity: .45; cursor: default; }
+@media (max-width: 760px) { .cp { width: 100vw; } .cp-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ---- Dashboard: list on the left, activity on the right (below on mobile) ---- */
+.dash { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.dash > .card { min-width: 0; margin: 0; }
+.dash-feed { box-shadow: none; }
+.feed-link { display: block; color: inherit; text-decoration: none; border-radius: 8px; margin: -4px -8px; padding: 4px 8px; flex: 1; min-width: 0; }
+.feed-link:hover { background: var(--hover); }
+.feed-link .act-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-feed .act-item:not(:last-child)::before { top: 18px; }
+.feed-more { width: 100%; margin-top: 4px; }
+@media (max-width: 1000px) {
+  .dash { grid-template-columns: 1fr; }
+  .dash-feed { margin-bottom: 8px; }
+}

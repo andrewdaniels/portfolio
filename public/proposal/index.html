@@ -92,13 +92,14 @@ function render(p) {
   $('#jumpAccept').hidden = accepted || admin || !opt.accept;
   canComment = (admin || opt.comments) && !document.documentElement.classList.contains('mini');
 
-  partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
+  partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', work: 'Selected work' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
   // Sections in reading order, each with its own comment thread.
   const parts = [];
   if (p.intro) parts.push({ id: 'intro', heading: 'Overview', body: () => rich(p.intro) });
   for (const s of p.sections) parts.push({ id: s.id, heading: s.heading, body: () => rich(s.body) });
   if (p.timeline?.length) parts.push({ id: 'timeline', heading: 'Timeline', body: () => timeline(p.timeline) });
   if (p.pricing?.items?.length) parts.push({ id: 'pricing', heading: 'Investment', body: () => pricing(p.pricing, total, cur) });
+  if (p.caseStudies?.length) parts.push({ id: 'work', heading: 'Selected work', body: () => work(p.caseStudies) });
 
   const cover = h('section', { class: 'cover' },
     h('p', { class: 'eyebrow' }, accepted ? 'Accepted proposal' : 'Proposal'),
@@ -164,6 +165,16 @@ function pricing(pr, total, cur) {
       h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}), h('td', { class: 'num-col' }, money(total, cur)))))),
     pr.terms ? h('div', { class: 'terms' }, h('h3', {}, 'Payment terms'), rich(pr.terms)) : null,
   ];
+}
+
+// Case studies: title, a short description and up to four images in a bento grid.
+function work(list) {
+  return list.map((c) => h('div', { class: 'cs' },
+    h('h3', {}, c.title),
+    c.description ? h('p', { class: 'soft' }, c.description) : null,
+    c.images.length ? h('div', { class: 'cs-bento', 'data-n': String(c.images.length) },
+      c.images.map((u) => h('a', { href: u, target: '_blank', rel: 'noopener' }, h('img', { src: u, alt: `${c.title} screen`, loading: 'lazy' })))) : null,
+    c.link ? h('a', { class: 'cs-link', href: c.link, target: '_blank', rel: 'noopener' }, 'View the full case study') : null));
 }
 
 let partName = () => '';
