@@ -1,4 +1,4 @@
-// "Send to client" dialog: recipients as email chips, what the client may do, and a small preview.
+// "Send to client" dialog: recipients as email chips and what the client may do.
 import { h } from '/sign/esign.js';
 import { icon } from '/sign/admin/icons.js';
 
@@ -54,9 +54,6 @@ export function sendDialog(p, send) {
 
   const note = h('textarea', { class: 'sd-note', rows: 2, placeholder: 'Add a note to the email (optional)', 'aria-label': 'Note' });
 
-  // ---- Preview ----
-  const frame = h('iframe', { class: 'sd-frame', title: 'Proposal preview', tabindex: '-1', src: `${p.url}&admin=1&embed=1&mini=1`, loading: 'lazy' });
-  const preview = h('div', { class: 'sd-preview', 'aria-hidden': 'true' }, frame);
 
   const sendBtn = h('button', { class: 'btn sd-send', type: 'button', onclick: async () => {
     if (input.value.trim() && !add(input.value)) return;
@@ -71,14 +68,13 @@ export function sendDialog(p, send) {
   const close = () => dlg.close();
   const dlg = h('dialog', { class: 'sd', 'aria-labelledby': 'sdTitle' },
     h('div', { class: 'sd-head' },
-      h('div', {}, h('h2', { id: 'sdTitle' }, p.sentAt ? 'Resend proposal' : 'Send proposal'), h('p', {}, p.title)),
+      h('div', {}, h('p', { class: 'sd-eyebrow' }, p.sentAt ? 'Resend proposal' : 'Send proposal'), h('h2', { id: 'sdTitle' }, p.title)),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: close }, icon('x', 18))),
     h('div', { class: 'sd-body' },
       h('label', { class: 'sd-label', for: 'sdTo' }, 'To'), chips, err,
       h('div', { class: 'sd-label' }, 'The client can'),
       h('div', { class: 'sd-opts' }, tComments, tAccept, tSign),
-      note,
-      h('div', { class: 'sd-label' }, 'Preview'), preview),
+      note),
     h('div', { class: 'sd-foot' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Cancel'), sendBtn));
   input.id = 'sdTo';
   dlg.addEventListener('close', () => dlg.remove());

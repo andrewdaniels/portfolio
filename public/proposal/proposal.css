@@ -242,3 +242,9 @@ html.mini, html.mini body { overflow: hidden; background: transparent; }
 html.mini .layout { display: block; padding: 0; }
 html.mini .side, html.mini .c-scrim { display: none !important; }
 html.mini .doc { max-width: none; border-radius: 0; box-shadow: none; }
+
+/* ---- Surfaces: every card and panel has 12px corners and a 1px border ---- */
+.doc, .activity, .c-panel, .thread, .terms, .c-sec { border-radius: 12px; }
+.doc, .activity, .c-panel, .thread, .c-sec { border: 1px solid var(--line); }
+html.mini .doc { border: 0; border-radius: 0; }
+@media (max-width: 1239px) { .c-panel { border-radius: 12px 12px 0 0; border-color: var(--line-strong); border-bottom: 0; } }

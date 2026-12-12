@@ -19,10 +19,10 @@ export function iconBtn({ icon: name, label, onclick, href, danger }) {
 
 export function setFocus({ crumb, status, actions = [], primary }) {
   document.body.classList.add('focus');
-  $('#crumbs').replaceChildren(
+  $('#crumbs').replaceChildren(...[
     h('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, icon('chevron', 18)),
     h('span', { class: 'crumb-cur', 'aria-current': 'page' }, crumb),
-    status || null);
+    status].filter(Boolean));
   const bar = $('#focusActions');
   bar.replaceChildren(...actions.filter(Boolean).map((a) => a === '|' ? h('span', { class: 'bar-sep', 'aria-hidden': 'true' }) : iconBtn(a)));
   const slot = $('#focusPrimary');

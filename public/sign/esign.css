@@ -613,11 +613,12 @@ body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
 .sd::backdrop { background: rgba(8,10,12,.42); backdrop-filter: blur(2px); }
 .sd[open] { animation: sdIn .2s cubic-bezier(.2,.8,.2,1); }
 @keyframes sdIn { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-.sd-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 20px 4px 24px; }
+.sd-head { display: flex; align-items: flex-start; gap: 12px; padding: 22px 20px 0 24px; }
 .sd-head > div { flex: 1; min-width: 0; }
-.sd-head h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
-.sd-head p { margin: 2px 0 0; font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-body { padding: 8px 24px 4px; overflow-y: auto; min-height: 0; }
+.sd-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.sd-head h2 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.sd-body { padding: 0 24px 4px; overflow-y: auto; min-height: 0; }
+.sd-body > .sd-label:first-child { margin-top: 18px; }
 .sd-label { display: block; margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--soft); }
 .sd-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: text; }
 .sd-chips:focus-within { border-color: var(--ink); }
@@ -641,10 +642,6 @@ body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
 .sd-opt em { display: block; font-style: normal; font-size: 13px; color: var(--soft); margin-top: 2px; line-height: 1.4; }
 .sd-note { width: 100%; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14.5px; resize: vertical; outline: none; }
 .sd-note:focus { border-color: var(--ink); }
-/* A small, scaled-down render of the proposal's first screen */
-.sd-preview { position: relative; height: 200px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--page); pointer-events: none; }
-.sd-preview::after { content: ''; position: absolute; inset: auto 0 0; height: 56px; background: linear-gradient(transparent, var(--bg)); }
-.sd-frame { width: 250%; height: 250%; border: 0; transform: scale(.4); transform-origin: 0 0; }
 .sd-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px 20px; border-top: 1px solid var(--line); margin-top: 16px; }
 .sd-send { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .sd-send .icon { width: 16px; height: 16px; }
@@ -654,9 +651,40 @@ body.focus .wrap:has(.focus-layout) { max-width: none; padding: 8px 20px 60px; }
   @keyframes sdUp { from { transform: translateY(100%); } }
   .sd-head { padding: 16px 16px 4px 18px; }
   .sd-body { padding: 4px 18px; }
-  .sd-preview { height: 160px; }
   .sd-foot { padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); }
   .sd-foot .btn { flex: 0 0 auto; }
   .sd-foot .sd-send { flex: 1; justify-content: center; }
   .sd-input { font-size: 16px; }
+}
+
+/* ---- Surfaces: every card, panel and modal has 12px corners and a 1px border ---- */
+.card, .sheet, .tpl, .menu, .dp-pop, .side-card, .sd, dialog.adopt, .paper, .stats, .drop,
+.sd-chips, .sd-opts, .sd-note, .row-block, .row-grid { border-radius: 12px; }
+.side-card, dialog.adopt, .paper { border: 1px solid var(--line); }
+@media (max-width: 760px) { .sheet { border-radius: 12px; } }
+@media (max-width: 640px) {
+  .sd, dialog.adopt { border-radius: 12px 12px 0 0; border: 1px solid var(--line-strong); border-bottom: 0; }
+}
+
+/* ---- Editor sections: read like the document, no boxes; drag to reorder ---- */
+.p-edit textarea.grow { resize: none; overflow: hidden; }
+.rows.sortable { gap: 6px; }
+.section-row { position: relative; display: grid; gap: 2px; margin: 0 -14px; padding: 8px 46px 8px 14px; border-radius: 12px; background: var(--bg); }
+.p-edit .section-row .g-h { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.p-edit .section-row textarea.g-body { margin-top: 0; min-height: 0; }
+.row-tool { appearance: none; position: absolute; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity .15s ease, background .15s ease, color .15s ease; }
+.row-tool:hover, .row-tool:focus-visible { background: var(--hover); color: var(--ink); }
+.row-tool:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 0; }
+.section-row:hover .row-tool, .section-row:focus-within .row-tool, .section-row.dragging .row-tool { opacity: 1; }
+.section-row .drag { left: -16px; top: 9px; cursor: grab; touch-action: none; }
+.section-row .row-x { right: 8px; top: 9px; transform: none; }
+.section-row.dragging { z-index: 3; box-shadow: 0 18px 40px -16px var(--shadow-2), 0 0 0 1px var(--line); }
+.section-row.dragging .drag { cursor: grabbing; }
+.rows.sorting { user-select: none; }
+.rows.sorting .section-row:not(.dragging) .row-tool { opacity: 0; }
+@media (hover: none), (max-width: 760px) {
+  .row-tool { opacity: 1; }
+  .section-row { margin: 0 -10px; padding: 8px 36px 8px 36px; }
+  .section-row .drag { left: 4px; width: 28px; }
+  .section-row .row-x { right: 4px; }
 }

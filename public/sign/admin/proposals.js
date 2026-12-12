@@ -4,6 +4,7 @@ import { datePicker } from '/sign/admin/datepicker.js';
 import { TEMPLATES } from '/sign/admin/templates.js';
 import { setFocus, pill } from '/sign/admin/focus.js';
 import { sendDialog } from '/sign/admin/send-dialog.js';
+import { icon } from '/sign/admin/icons.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -48,7 +49,13 @@ export async function proposalEditor(id, preset, presetId = '') {
 
   // Ghost fields: text that looks like the document, with a label for screen readers.
   const ghost = (value, cls, attrs) => input(value, { class: `ghost ${cls}`, ...attrs });
-  const autogrow = (t) => { const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; }; t.addEventListener('input', fit); requestAnimationFrame(fit); return t; };
+  // Text areas grow with their text, so everything is visible without scrolling inside a box.
+  const fits = new Set();
+  const autogrow = (t) => {
+    const fit = () => { if (!t.isConnected) return fits.delete(fit); t.style.height = 'auto'; t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`; };
+    t.classList.add('grow'); t.addEventListener('input', fit); fits.add(fit); requestAnimationFrame(fit); return t;
+  };
+  window.addEventListener('resize', () => fits.forEach((f) => f()));
   const title = ghost(p.title, 'g-title', { placeholder: 'Proposal title', 'aria-label': 'Title' });
   const subtitle = ghost(p.subtitle, 'g-sub', { placeholder: 'One line on what this is', 'aria-label': 'Summary' });
   const cName = ghost(p.client.name, 'g-name', { autocomplete: 'off', placeholder: 'Client name', 'aria-label': 'Client name' });
@@ -63,29 +70,34 @@ export async function proposalEditor(id, preset, presetId = '') {
   const ag = p.agreement || {};
   const aRev = input(ag.revisions ?? 2, { type: 'number', min: 0, max: 10, inputmode: 'numeric' });
   const aRate = input(ag.hourlyRate ?? 150, { type: 'number', min: 1, inputmode: 'numeric' });
-  const aOut = area(ag.outOfScope, 2, { placeholder: 'Development, copywriting, ongoing support…' });
-  const aInputs = area(ag.clientInputs, 2, { placeholder: 'Brand assets, product access, availability for a kickoff call and timely feedback.' });
-  const aTerms = area(ag.specificTerms, 2, { placeholder: 'Optional. Anything that overrides the MSA for this project only, stated expressly.' });
+  const aOut = autogrow(area(ag.outOfScope, 2, { placeholder: 'Development, copywriting, ongoing support…' }));
+  const aInputs = autogrow(area(ag.clientInputs, 2, { placeholder: 'Brand assets, product access, availability for a kickoff call and timely feedback.' }));
+  const aTerms = autogrow(area(ag.specificTerms, 2, { placeholder: 'Optional. Anything that overrides the MSA for this project only, stated expressly.' }));
   const intro = autogrow(area(p.intro, 3, { class: 'ghost g-body', placeholder: 'Overview: the opportunity, in a short paragraph or two.', 'aria-label': 'Overview' }));
   const valid = datePicker(p.validUntil || '', { placeholder: 'No expiry date' });
-  const terms = area(p.pricing.terms, 2);
+  const terms = autogrow(area(p.pricing.terms, 2));
 
   // Repeating rows
-  const list = (rows, make, addLabel) => {
-    const wrap = h('div', { class: 'rows' });
-    const add = (r) => {
+  const list = (rows, make, addLabel, opts = {}) => {
+    const wrap = h('div', { class: `rows${opts.sortable ? ' sortable' : ''}` });
+    const add = (r, focus) => {
       const row = make(r);
-      const del = h('button', { class: 'btn ghost sm row-x', type: 'button', title: 'Remove', onclick: () => { row.remove(); recalc(); } }, '✕');
+      const del = opts.sortable
+        ? h('button', { class: 'row-tool row-x', type: 'button', title: 'Remove section', 'aria-label': 'Remove section', onclick: () => { row.remove(); recalc(); } }, icon('trash', 16))
+        : h('button', { class: 'btn ghost sm row-x', type: 'button', title: 'Remove', onclick: () => { row.remove(); recalc(); } }, '✕');
+      if (opts.sortable) row.prepend(h('button', { class: 'row-tool drag', type: 'button', title: 'Drag to reorder', 'aria-label': 'Move section. Use the up and down arrow keys.' }, icon('grip', 16)));
       row.append(del);
       wrap.append(row);
+      if (focus) row.querySelector('input, textarea')?.focus();
     };
-    rows.forEach(add);
-    return { el: h('div', {}, wrap, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => add({}) }, addLabel)), wrap };
+    rows.forEach((r) => add(r));
+    if (opts.sortable) sortable(wrap);
+    return { el: h('div', {}, wrap, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => add({}, true) }, addLabel)), wrap };
   };
   let n = p.sections.length;
-  const sections = list(p.sections, (s) => h('div', { class: 'row-block section-row', 'data-id': s.id || `s${++n}` },
-    input(s.heading, { class: 'r-heading', placeholder: 'Section heading' }),
-    area(s.body, 4, { class: 'r-body', placeholder: 'Text. Start lines with "- " for bullets, **bold** for emphasis.' })), '+ Add section');
+  const sections = list(p.sections, (s) => h('div', { class: 'section-row', 'data-id': s.id || `s${++n}` },
+    input(s.heading, { class: 'ghost g-h r-heading', placeholder: 'Section heading', 'aria-label': 'Section heading' }),
+    autogrow(area(s.body, 1, { class: 'ghost g-body r-body', placeholder: 'Text. Start lines with "- " for bullets, **bold** for emphasis.', 'aria-label': 'Section text' }))), '+ Add section', { sortable: true });
   const timeline = list(p.timeline, (r) => h('div', { class: 'row-grid t-row' },
     input(r.phase, { placeholder: 'Phase' }), input(r.duration, { placeholder: '2 weeks' }), input(r.detail, { placeholder: 'Details' })), '+ Add phase');
   const totalEl = h('strong', {});
@@ -228,3 +240,63 @@ export async function proposalDetail(id) {
 /** The dashboard's proposals table; each row opens its detail view. */
 /** Proposal summaries for the dashboard list. */
 export const listProposals = () => papi('list', { headers: {} });
+
+// Drag a row by its handle to reorder it. The other rows slide out of the way, and the
+// arrow keys move a focused handle up or down for keyboard users.
+function sortable(wrap) {
+  const glide = (els, before) => els.forEach((el) => {
+    const dy = before.get(el) - el.offsetTop;
+    if (!dy) return;
+    el.style.transition = 'none'; el.style.transform = `translateY(${dy}px)`;
+    requestAnimationFrame(() => { el.style.transition = 'transform .18s ease'; el.style.transform = ''; });
+  });
+  const tops = (els) => new Map(els.map((el) => [el, el.offsetTop]));
+
+  wrap.addEventListener('keydown', (e) => {
+    const handle = e.target.closest?.('.drag');
+    if (!handle || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const row = handle.parentElement;
+    const els = [...wrap.children], before = tops(els);
+    if (e.key === 'ArrowUp' && row.previousElementSibling) wrap.insertBefore(row, row.previousElementSibling);
+    else if (e.key === 'ArrowDown' && row.nextElementSibling) wrap.insertBefore(row.nextElementSibling, row);
+    else return;
+    glide(els, before); handle.focus();
+  });
+
+  wrap.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.drag');
+    if (!handle || e.button > 0) return;
+    e.preventDefault();
+    const row = handle.parentElement;
+    handle.setPointerCapture(e.pointerId);
+    const startY = e.clientY, startTop = row.offsetTop;
+    let lastY = startY, raf = 0;
+    row.classList.add('dragging'); wrap.classList.add('sorting');
+    const place = () => {
+      const others = [...wrap.children].filter((x) => x !== row);
+      const next = others.find((x) => { const b = x.getBoundingClientRect(); return lastY < b.top + b.height / 2; }) || null;
+      if (next !== row.nextElementSibling) {
+        const before = tops(others);
+        wrap.insertBefore(row, next);
+        glide(others, before);
+      }
+      row.style.transform = `translateY(${lastY - startY - (row.offsetTop - startTop)}px)`;
+    };
+    const edge = () => { // scroll the page when dragging near the top or bottom
+      const v = innerHeight, d = lastY < 80 ? -(80 - lastY) : lastY > v - 80 ? lastY - (v - 80) : 0;
+      if (d) { scrollBy(0, d / 4); place(); }
+      raf = requestAnimationFrame(edge);
+    };
+    raf = requestAnimationFrame(edge);
+    const move = (ev) => { lastY = ev.clientY; place(); };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
+      row.style.transition = 'transform .18s ease'; row.style.transform = '';
+      row.addEventListener('transitionend', () => { row.style.transition = ''; }, { once: true });
+      row.classList.remove('dragging'); wrap.classList.remove('sorting');
+    };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+}
