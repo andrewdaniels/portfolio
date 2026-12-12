@@ -8,13 +8,15 @@
   <title>Proposal · Andrew Daniels Design</title>
   <link rel="icon" type="image/png" href="/sign/favicon-64.png">
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
+  <script src="/sign/theme.js"></script>
   <link rel="stylesheet" href="/proposal/proposal.css">
 </head>
 <body>
   <header class="top">
-    <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt="">Andrew Daniels Design</a>
+    <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt=""><span class="brand-name">Andrew Daniels Design</span></a>
     <span class="spacer"></span>
     <a class="btn ghost sm" id="jumpAccept" href="#accept" hidden>Accept proposal</a>
+    <span class="theme-slot"></span>
   </header>
   <main id="app"><p class="loading">Loading proposal…</p></main>
 
@@ -34,6 +36,13 @@ const app = $('#app');
 const q = new URLSearchParams(location.search);
 const P = q.get('p'), T = q.get('t');
 const admin = q.get('admin') === '1';
+// embed=1: shown inside the dashboard's proposal details view, which has its own top bar.
+const embed = admin && q.get('embed') === '1';
+if (embed) document.documentElement.classList.add('embed');
+// mini=1: the small preview in the dashboard's send dialog.
+if (embed && q.get('mini') === '1') document.documentElement.classList.add('mini');
+// Keep the theme in step with the dashboard around it.
+addEventListener('storage', (e) => { if (e.key === 'theme' && (e.newValue === 'light' || e.newValue === 'dark')) document.documentElement.dataset.theme = e.newValue; });
 let pw = sessionStorage.getItem('esign-pw') || '';
 // The logo takes Andrew back to his dashboard, and clients to the portfolio.
 if (admin) { $('#brand').href = `/sign/admin/#proposal/${P}`; $('#brand').title = 'Back to dashboard'; }
@@ -79,7 +88,9 @@ function render(p) {
   const cur = p.pricing?.currency || 'USD';
   const total = (p.pricing?.items || []).reduce((n, i) => n + (Number(i.amount) || 0), 0);
   const accepted = p.status === 'accepted';
-  $('#jumpAccept').hidden = accepted || admin;
+  const opt = p.settings || { accept: true, comments: true, signature: true };
+  $('#jumpAccept').hidden = accepted || admin || !opt.accept;
+  canComment = (admin || opt.comments) && !document.documentElement.classList.contains('mini');
 
   partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
   // Sections in reading order, each with its own comment thread.
@@ -105,11 +116,17 @@ function render(p) {
       h('span', { class: 'num' }, String(i + 1).padStart(2, '0')),
       h('h2', {}, part.heading)),
     h('div', { class: 'part-body' }, part.body()),
-    thread(p, part.id)));
+    commentPin(p, part.id)));
 
-  activityEl = h('aside', { class: 'activity', 'aria-label': 'Activity' });
+  activityEl = h('section', { class: 'activity', 'aria-label': 'Activity' });
   drawActivity(p);
-  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' }, h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)), activityEl));
+  panelEl = h('section', { class: 'c-panel', 'aria-label': 'Comments', hidden: true });
+  scrimEl = h('div', { class: 'c-scrim', hidden: true, onclick: () => closeComments() });
+  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' },
+    h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)),
+    h('aside', { class: 'side' }, activityEl, panelEl)), scrimEl);
+  window.__p = p;
+  if (openSection) openComments(p, openSection, false); else if (embed && !isSheet()) showOverview(p);
   noWidows();
   fitTitle();
 }
@@ -181,52 +198,160 @@ function drawActivity(p) {
 }
 
 // ---- Comments ----
-function thread(p, sectionId) {
-  const list = h('div', { class: 'comments' });
-  const draw = () => {
-    const mine = p.comments.filter((c) => c.section === sectionId);
-    list.replaceChildren(...mine.map((c) => h('div', { class: `comment ${c.author}` },
-      h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')),
-        h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
-      h('p', {}, c.text))));
-    toggle.textContent = mine.length ? `${mine.length} comment${mine.length > 1 ? 's' : ''}` : 'Comment';
-    toggle.classList.toggle('has', mine.length > 0);
-  };
-  const input = h('textarea', { rows: 2, placeholder: admin ? 'Reply as Andrew…' : 'Add a comment or question…' });
-  const post = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
-    const text = input.value.trim();
-    if (!text) return input.focus();
-    post.disabled = true;
+// Each section gets a small comment button that shows on hover (always on touch screens, or once the
+// section has comments). It opens the thread in the right sidebar, under Activity, like Google Docs.
+let panelEl, scrimEl, openSection = null, canComment = true;
+const pins = new Map();
+const CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>';
+const initials = (n) => n.split(' ').map((w) => w[0]).slice(0, 2).join('');
+
+function commentPin(p, sectionId) {
+  if (!canComment) return null;
+  const btn = h('button', { class: 'c-pin', type: 'button', onclick: () => (openSection === sectionId ? closeComments() : openComments(p, sectionId, true)) });
+  pins.set(sectionId, btn);
+  drawPin(p, sectionId);
+  return h('div', { class: 'c-rail' }, btn);
+}
+function drawPin(p, sectionId) {
+  const btn = pins.get(sectionId);
+  if (!btn) return;
+  const n = p.comments.filter((c) => c.section === sectionId).length;
+  btn.innerHTML = CHAT + (n ? `<span>${n}</span>` : '');
+  btn.classList.toggle('has', n > 0);
+  btn.classList.toggle('on', openSection === sectionId);
+  btn.setAttribute('aria-label', n ? `${n} comment${n > 1 ? 's' : ''} on ${partName(sectionId)}` : `Comment on ${partName(sectionId)}`);
+}
+function closeComments() {
+  const was = openSection;
+  openSection = null;
+  panelEl.hidden = true; scrimEl.hidden = true;
+  document.documentElement.classList.remove('c-sheet-open');
+  document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
+  for (const id of pins.keys()) drawPin(window.__p, id);
+  if (was) pins.get(was)?.focus({ preventScroll: true });
+  if (embed && !isSheet()) showOverview(window.__p);
+}
+
+// With nothing open (dashboard view only): every comment on the proposal, grouped by section.
+function showOverview(p) {
+  const bySec = new Map();
+  for (const c of p.comments) { if (!bySec.has(c.section)) bySec.set(c.section, []); bySec.get(c.section).push(c); }
+  const order = [...document.querySelectorAll('.part')].map((el) => el.id.slice(2));
+  const keys = [...bySec.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  panelEl.replaceChildren(
+    h('div', { class: 'c-panel-head' }, h('div', {}, h('h2', {}, 'Comments'),
+      h('p', {}, p.comments.length ? `${p.comments.length} on ${keys.length} section${keys.length > 1 ? 's' : ''}` : 'Hover a section to comment on it.'))),
+    keys.length ? h('div', { class: 'threads' }, keys.map((k) => {
+      const cs = bySec.get(k);
+      const last = cs[cs.length - 1];
+      const roots = cs.filter((c) => !c.parent).length;
+      return h('button', { class: 'c-sec', type: 'button', onclick: () => {
+        document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        openComments(p, k, false);
+      } },
+        h('span', { class: 'c-sec-top' }, h('strong', {}, partName(k)), h('span', { class: 'c-sec-n' }, `${roots} thread${roots === 1 ? '' : 's'} · ${cs.length}`)),
+        h('span', { class: 'c-sec-last' }, h('b', {}, `${last.name}: `), last.text),
+        h('time', {}, shortTime(last.at)));
+    })) : h('p', { class: 'c-none' }, 'No comments yet.'));
+  panelEl.hidden = false;
+}
+const isSheet = () => matchMedia('(max-width: 1239px)').matches;
+
+function openComments(p, sectionId, focus) {
+  window.__p = p;
+  const first = openSection !== sectionId;
+  openSection = sectionId;
+  const sec = document.getElementById(`s-${sectionId}`);
+  document.querySelectorAll('.part.c-active').forEach((el) => el.classList.remove('c-active'));
+  sec?.classList.add('c-active');
+  for (const id of pins.keys()) drawPin(p, id);
+
+  const mine = p.comments.filter((c) => c.section === sectionId);
+  const threads = mine.filter((c) => !c.parent || !mine.some((r) => r.id === c.parent))
+    .map((root) => ({ root, replies: mine.filter((c) => c.parent === root.id) }));
+  const other = admin ? p.client.name : p.sender.name;
+
+  // Posting: a new thread from the composer at the bottom, or a reply inside a thread.
+  const send = async (text, parent, btn, err) => {
+    if (!text) return false;
+    btn.disabled = true;
     const res = await fetch('/api/proposals/comment', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin && pw ? { Authorization: `Bearer ${pw}` } : {}) },
-      body: JSON.stringify({ p: P, t: T, section: sectionId, text }),
+      body: JSON.stringify({ p: P, t: T, section: sectionId, text, parent }),
     });
     const out = await res.json().catch(() => ({}));
-    post.disabled = false;
-    if (!res.ok) { err.textContent = out.error || 'Could not post.'; return; }
-    err.textContent = '';
-    p.comments.push(out.comment); input.value = ''; draw();
-    p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} commented on ${partName(sectionId)}` }, ...(p.activity || [])];
+    btn.disabled = false;
+    if (!res.ok) { err.textContent = out.error || 'Could not post.'; return false; }
+    p.comments.push(out.comment);
+    p.activity = [{ at: out.comment.at, kind: 'comment', label: `${out.comment.name} ${parent ? 'replied on' : 'commented on'} ${partName(sectionId)}` }, ...(p.activity || [])];
     drawActivity(p);
-  } }, admin ? 'Reply' : 'Post');
-  const err = h('p', { class: 'c-err' });
-  const form = h('div', { class: 'c-form' }, input, h('div', { class: 'c-actions' }, err, post));
-  const box = h('div', { class: 'thread', hidden: true }, list, form);
-  const toggle = h('button', { class: 'c-toggle', type: 'button', onclick: () => {
-    box.hidden = !box.hidden; if (!box.hidden && !p.comments.some((c) => c.section === sectionId)) input.focus();
-  } });
-  draw();
-  if (p.comments.some((c) => c.section === sectionId)) box.hidden = false;
-  return h('div', { class: 'part-comments' }, toggle, box);
+    reopen = parent || null;
+    openComments(p, sectionId, !parent);
+    return true;
+  };
+  const composer = (parent, placeholder, label, onCancel) => {
+    const input = h('textarea', { rows: parent ? 2 : 3, placeholder, 'aria-label': placeholder,
+      onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) btn.click(); } });
+    const err = h('p', { class: 'c-err' });
+    const btn = h('button', { class: 'btn sm', type: 'button', onclick: () => { const t = input.value.trim(); if (!t) return input.focus(); send(t, parent, btn, err); } }, label);
+    const form = h('div', { class: parent ? 'c-form c-reply-form' : 'c-form' }, input,
+      parent ? null : h('p', { class: 'c-note' }, `${other} will get an email with your comment.`),
+      h('div', { class: 'c-actions' }, err, h('button', { class: 'btn sm ghost', type: 'button', onclick: onCancel }, 'Cancel'), btn));
+    form.input = input;
+    return form;
+  };
+  const one = (c, reply) => h('div', { class: `comment ${c.author}${reply ? ' reply' : ''}` },
+    h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, initials(c.name)),
+      h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
+    h('p', {}, c.text));
+
+  const list = h('div', { class: 'threads' }, threads.map(({ root, replies }) => {
+    const slot = h('div', { class: 'c-reply-slot' });
+    const replyBtn = h('button', { class: 'c-reply-btn', type: 'button', onclick: () => {
+      replyBtn.hidden = true;
+      const f = composer(root.id, `Reply to ${root.name.split(' ')[0]}…`, 'Reply', () => { slot.replaceChildren(); replyBtn.hidden = false; });
+      slot.replaceChildren(f); f.input.focus();
+    } }, replies.length ? `Reply · ${replies.length} ${replies.length > 1 ? 'replies' : 'reply'}` : 'Reply');
+    const el = h('div', { class: 'thread', 'data-id': root.id }, one(root, false),
+      replies.length ? h('div', { class: 'replies' }, replies.map((r) => one(r, true))) : null,
+      h('div', { class: 'c-thread-foot' }, replyBtn), slot);
+    return el;
+  }));
+
+  const sectionNo = sec?.querySelector('.num')?.textContent;
+  const main = composer(undefined, threads.length ? 'Start a new comment…' : 'Add a comment or question…', 'Comment', () => closeComments());
+  panelEl.replaceChildren(
+    h('div', { class: 'c-grab', 'aria-hidden': 'true' }),
+    h('div', { class: 'c-panel-head' },
+      h('div', {}, h('h2', {}, 'Comments'), h('p', {}, sectionNo ? h('span', { class: 'c-sec-no' }, sectionNo) : null, partName(sectionId))),
+      h('button', { class: 'c-close', type: 'button', 'aria-label': 'Close comments', onclick: () => closeComments() }, '×')),
+    threads.length ? list : h('p', { class: 'c-none' }, 'No comments on this section yet.'),
+    main);
+  panelEl.hidden = false;
+  scrimEl.hidden = !isSheet();
+  document.documentElement.classList.toggle('c-sheet-open', isSheet());
+  // On phones, bring the section being discussed to the top, above the sheet.
+  if (first && isSheet() && sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const target = reopen && list.querySelector(`[data-id="${reopen}"]`);
+  if (target) list.scrollTop = target.offsetTop + target.offsetHeight - list.clientHeight;
+  else list.scrollTop = list.scrollHeight;
+  reopen = null;
+  if (focus && !isSheet()) main.input.focus({ preventScroll: true });
 }
+let reopen = null;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSection) closeComments(); });
 
 // ---- Accept ----
 function acceptBlock(p, total, cur) {
   if (p.status === 'accepted') return h('section', { class: 'accept done', id: 'accept' },
     h('div', { class: 'accept-check' }, '✓'),
     h('h2', {}, 'Proposal accepted'),
-    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.sender.name} will send the MSA and Statement of Work for signature shortly.`));
+    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.settings?.signature === false ? `${p.sender.name} will be in touch about next steps.` : `${p.sender.name} will send the MSA and Statement of Work for signature shortly.`}`));
   if (admin) return h('section', { class: 'accept', id: 'accept' }, h('p', { class: 'soft' }, `You're viewing as ${p.sender.name}. Status: ${p.status}.`));
+  if (p.settings?.accept === false) return h('section', { class: 'accept', id: 'accept' },
+    h('h2', {}, 'Questions?'),
+    h('p', { class: 'soft' }, `Reply to ${p.sender.name}'s email${p.settings?.comments === false ? '' : ', or leave a comment on any section'}.`));
+  const sign = p.settings?.signature !== false;
 
   const name = h('input', { type: 'text', autocomplete: 'name', value: p.client.name, 'aria-label': 'Your full name' });
   const agree = h('input', { type: 'checkbox', onchange: () => (btn.disabled = !agree.checked) });
@@ -244,7 +369,9 @@ function acceptBlock(p, total, cur) {
   } }, 'Accept proposal');
   return h('section', { class: 'accept', id: 'accept' },
     h('h2', {}, 'Ready to start?'),
-    h('p', { class: 'soft' }, `Accepting tells ${p.sender.name} to prepare the Master Services Agreement and a Statement of Work based on this proposal${total ? ` (${money(total, cur)})` : ''}. You'll review and sign those next. Nothing is binding until both are signed.`),
+    h('p', { class: 'soft' }, sign
+      ? `Accepting tells ${p.sender.name} to prepare the Master Services Agreement and a Statement of Work based on this proposal${total ? ` (${money(total, cur)})` : ''}. You'll review and sign those next. Nothing is binding until both are signed.`
+      : `Accepting tells ${p.sender.name} you'd like to go ahead with this proposal${total ? ` (${money(total, cur)})` : ''}.`),
     h('label', { class: 'f' }, 'Your full name', name),
     h('label', { class: 'check' }, agree, h('span', {}, `I accept this proposal on behalf of ${p.client.company || p.client.name}.`)),
     btn, msg);

@@ -7,21 +7,42 @@
   <title>Dashboard · Andrew Daniels Design</title>
   <link rel="icon" type="image/png" href="/sign/favicon-64.png">
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
+  <script src="/sign/theme.js"></script>
   <link rel="stylesheet" href="/sign/esign.css">
 </head>
 <body class="admin">
-  <header class="top">
-    <a class="brand" href="/sign/admin/" aria-label="Dashboard"><img class="avatar" src="/sign/icon-256.png" alt=""><span class="hide-sm">Andrew Daniels Design</span></a><span class="sub">Dashboard</span>
+  <header class="top dash-top">
+    <nav class="crumbs-nav" aria-label="Breadcrumb">
+      <a class="dash-title" href="#"><img class="avatar" src="/sign/icon-256.png" alt="">Dashboard</a>
+      <span class="crumbs" id="crumbs"></span>
+    </nav>
     <span class="spacer"></span>
-    <a class="btn ghost sm" id="newPropBtn" href="#proposal/new" hidden>New<span class="hide-sm"> proposal</span></a>
-    <button class="btn ghost sm" id="newBtn" hidden><span class="hide-sm">New </span>Document</button>
-    <button class="btn ghost sm" id="outBtn" hidden>Lock</button>
+    <span class="focus-break" aria-hidden="true"></span>
+    <div class="focus-actions" id="focusActions"></div>
+    <div class="menu-wrap" id="createWrap" hidden>
+      <button class="btn sm create-btn" id="createBtn" type="button" aria-haspopup="menu" aria-expanded="false">Create<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+      <div class="menu" id="createMenu" role="menu" hidden>
+        <a class="menu-item" role="menuitem" href="#proposal/new"><strong>Proposal</strong><span>Scope, timeline and pricing. Once accepted, it becomes your MSA and SOW for signing.</span></a>
+        <button class="menu-item" role="menuitem" type="button" id="newDocItem"><strong>Document</strong><span>Upload a PDF and place fields for someone to sign.</span></button>
+      </div>
+    </div>
+    <span class="theme-slot"></span>
+    <span class="focus-primary" id="focusPrimary"></span>
+    <div class="menu-wrap" id="acctWrap" hidden>
+      <button class="acct-btn" id="acctBtn" type="button" aria-label="Account" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg></button>
+      <div class="menu menu-sm" id="acctMenu" role="menu" hidden>
+        <div class="menu-who"><strong>Andrew Daniels</strong><span>Signed in on this device</span></div>
+        <a class="menu-item" role="menuitem" href="/" target="_blank" rel="noopener">View portfolio</a>
+        <button class="menu-item" role="menuitem" type="button" id="outBtn">Log out</button>
+      </div>
+    </div>
   </header>
   <main class="wrap" id="app"></main>
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
-import { initProposals, proposalEditor, proposalDetail, proposalsTable } from '/sign/admin/proposals.js';
+import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel, proposalTone } from '/sign/admin/proposals.js';
+import { setFocus, clearFocus, pill } from '/sign/admin/focus.js';
 
 const app = $('#app');
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -35,14 +56,29 @@ const api = async (path, opts = {}) => {
 const copy = (text, btn) => navigator.clipboard.writeText(text).then(() => { const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = o), 1200); });
 const signLink = (doc) => `${location.origin}/sign/?d=${doc.id}&t=${doc.token}`;
 
-$('#newBtn').onclick = () => { history.replaceState(null, '', location.pathname); editor(); };
-initProposals({ app, copy, pw: () => pw, home, countersign });
+// Header menus: Create (proposal or document) and the account menu.
+const menus = [['#createBtn', '#createMenu'], ['#acctBtn', '#acctMenu']];
+const closeMenus = () => menus.forEach(([b, m]) => { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); });
+menus.forEach(([b, m]) => $(b).addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $(m).hidden;
+  closeMenus();
+  $(m).hidden = !open; $(b).setAttribute('aria-expanded', String(open));
+}));
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); else if (e.target.closest('.menu-item')) closeMenus(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+$('#newDocItem').onclick = () => { if (location.hash === '#doc/new') editor(); else location.hash = '#doc/new'; };
+const signedIn = (on) => { $('#createWrap').hidden = $('#acctWrap').hidden = !on; };
+initProposals({ app, copy, copyTip: (t, b) => copyTip(t, b), pw: () => pw, home, countersign });
 
 // Hash routes: #proposal/new, #proposal/<id>, #proposal/<id>/edit. Anything else is the dashboard.
 function route() {
   if (!pw) return lock();
-  $('#newBtn').hidden = $('#outBtn').hidden = $('#newPropBtn').hidden = false;
+  signedIn(true); closeMenus(); clearFocus();
   window.scrollTo(0, 0);
+  if (location.hash === '#doc/new') return editor();
+  const d = /^#doc\/([a-f0-9]{18})$/.exec(location.hash);
+  if (d) return docDetail(d[1]);
   const m = /^#proposal\/(new|[a-f0-9]{18})(\/edit)?$/.exec(location.hash);
   if (!m) return home();
   if (m[1] === 'new') return proposalEditor();
@@ -53,7 +89,8 @@ $('#outBtn').onclick = () => lock();
 
 function lock() {
   pw = ''; sessionStorage.removeItem('esign-pw');
-  $('#newBtn').hidden = $('#outBtn').hidden = $('#newPropBtn').hidden = true;
+  clearFocus();
+  signedIn(false);
   const input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
   const msg = h('div');
   const form = h('form', { class: 'card', style: 'max-width:360px;width:100%', onsubmit: async (e) => {
@@ -61,50 +98,139 @@ function lock() {
     pw = input.value;
     try { await api('list'); sessionStorage.setItem('esign-pw', pw); route(); }
     catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); pw = ''; }
-  } }, h('img', { src: '/sign/icon-256.png', alt: '', style: 'width:48px;height:48px;border-radius:12px;margin-bottom:12px' }), h('h1', {}, 'Andrew Daniels Design'), h('p', { class: 'muted' }, 'Signing admin. Only Andrew can send documents.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Unlock'), msg);
+  } }, h('img', { src: '/sign/icon-256.png', alt: '', style: 'width:48px;height:48px;border-radius:12px;margin-bottom:12px' }), h('h1', {}, 'Dashboard'), h('p', { class: 'muted' }, 'Proposals and signing for Andrew Daniels Design.'), input, h('div', { style: 'height:10px' }), h('button', { class: 'btn block' }, 'Log in'), msg);
   app.replaceChildren(h('div', { class: 'center' }, form));
   input.focus();
 }
 
+const chevron = () => h('td', { class: 'go', 'aria-hidden': 'true' }, '›');
+const docTone = (doc) => doc.status === 'completed' ? 'ok' : doc.status === 'draft' ? 'warn' : doc.emailedAt ? 'info' : 'neutral';
+const docStatus = (doc) => doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet';
+
+let tab = 'all'; // dashboard filter: all | proposal | document
+
+/** Two angled sheets that hop every few seconds, a title, a line, and create buttons. */
+function emptyState(title, line, ...actions) {
+  const sheet = (cls) => h('div', { class: `es-sheet ${cls}` }, h('i'), h('i'), h('i', { class: 'short' }));
+  return h('div', { class: 'empty-state' },
+    h('div', { class: 'es-art', 'aria-hidden': 'true' }, sheet('back'), sheet('front'), h('div', { class: 'es-shadow' })),
+    h('h3', {}, title), h('p', {}, line),
+    h('div', { class: 'es-actions' }, actions.map(([label, href], i) => h('a', { class: `btn${i ? ' ghost' : ''}`, href }, label))));
+}
+
 async function home() {
   app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
-  let docs;
+  let docs, props = [], propErr = '';
   try { docs = await api('list'); } catch (e) { return; }
-  const rows = docs.map((doc) => {
-    const copyBtn = h('button', { class: 'btn ghost sm', onclick: (e) => copy(signLink(doc), e.target) }, 'Copy link');
-    const actions = h('div', { class: 'row-actions' });
-    if (doc.status === 'completed') actions.append(h('a', { class: 'btn sm', href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}&download=1` }, 'Signed PDF'));
-    else if (doc.status === 'draft') actions.append(
-      h('a', { class: 'btn ghost sm', href: `/api/esign/pdf?d=${doc.id}&t=${doc.token}`, target: '_blank', rel: 'noopener' }, 'View PDF'),
-      h('button', { class: 'btn sm', onclick: () => countersign(doc) }, 'Add your signature'));
-    else {
-      actions.append(
-        h('a', { class: 'btn ghost sm', href: signLink(doc) + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview'),
-        copyBtn,
-        h('button', { class: 'btn sm', onclick: async (e) => {
-          if (!confirm(`Email the signing link to ${doc.signer.email}?`)) return;
-          e.target.disabled = true;
-          try { await api('send', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); home(); } catch (err) { alert(err.message); e.target.disabled = false; }
-        } }, doc.emailedAt ? 'Resend' : 'Email signer'));
-    }
-    actions.append(h('button', { class: 'btn ghost sm', title: 'Delete', onclick: async () => {
-      if (!confirm(`Delete "${doc.title}" and its files? This can't be undone.`)) return;
-      await api('delete', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); home();
-    } }, '✕'));
-    return h('tr', {},
-      h('td', {}, h('strong', {}, doc.title), h('div', { class: 'small' }, new Date(doc.createdAt).toLocaleString())),
-      h('td', {}, doc.signer.name, h('div', { class: 'small' }, doc.signer.email)),
-      h('td', {}, h('span', { class: `pill ${doc.status}` }, doc.status === 'completed' ? `Signed ${new Date(doc.completedAt).toLocaleDateString()}` : doc.status === 'draft' ? 'Needs your signature' : doc.emailedAt ? 'Emailed, awaiting' : 'Not emailed yet')),
-      h('td', {}, actions));
+  try { props = await listProposals(); } catch (e) { propErr = e.message; }
+  const items = [
+    ...props.map((p) => ({ type: 'proposal', href: `#proposal/${p.id}`, title: p.title, at: p.createdAt,
+      who: p.client.company || p.client.name, email: p.client.email,
+      pill: pill(statusLabel(p), proposalTone(p)),
+      extra: p.comments ? `${p.comments} comment${p.comments > 1 ? 's' : ''}` : '' })),
+    ...docs.map((d) => ({ type: 'document', href: `#doc/${d.id}`, title: d.title, at: d.createdAt,
+      who: d.signer.name, email: d.signer.email,
+      pill: pill(docStatus(d), docTone(d)), extra: '' })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const count = { all: items.length, proposal: props.length, document: docs.length };
+  const labels = { all: 'All', proposal: 'Proposals', document: 'Documents' };
+  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  // The underline is one element that slides to the selected tab.
+  const ink = h('span', { class: 'tab-ink', 'aria-hidden': 'true' });
+  const moveInk = () => requestAnimationFrame(() => {
+    const on = tabs.querySelector('.tab.on');
+    if (!on) return;
+    ink.style.width = `${on.offsetWidth}px`;
+    ink.style.transform = `translateX(${on.offsetLeft}px)`;
+    requestAnimationFrame(() => ink.classList.add('ready'));
   });
-  const ptable = await proposalsTable();
-  app.replaceChildren(ptable, h('div', { class: 'card', style: 'margin-top:16px' },
-    h('h1', { style: 'margin-bottom:16px' }, 'Signing documents'),
-    docs.length ? h('table', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Signer'), h('th', {}, 'Status'), h('th', {})), rows)
-      : h('p', { class: 'muted' }, 'Nothing sent yet. Click "New document" to upload a PDF.')));
+  // Re-measure whenever a tab's size changes (web font swap, window resize).
+  const ro = new ResizeObserver(() => moveInk());
+  window.onresize = moveInk;
+  const body = h('div');
+  const render = () => {
+    tabs.replaceChildren(...Object.keys(labels).map((k) => h('button', { type: 'button', role: 'tab', class: `tab${tab === k ? ' on' : ''}`, 'aria-selected': String(tab === k),
+      onclick: () => { if (tab !== k) { tab = k; render(); } } }, labels[k], h('span', { class: 'count' }, `(${count[k]})`))), ink);
+    tabs.querySelectorAll('.tab').forEach((t) => ro.observe(t));
+    moveInk();
+    const rows = items.filter((it) => tab === 'all' || it.type === tab);
+    const empty = {
+      all: ['No documents or proposals yet', 'Create a proposal or upload a PDF to get started.', ['Create proposal', '#proposal/new'], ['Upload document', '#doc/new']],
+      proposal: ['No proposals yet', 'Write one here, or ask Claude to draft it for you.', ['Create proposal', '#proposal/new']],
+      document: ['No documents yet', 'Upload a PDF and place fields for someone to sign.', ['Upload document', '#doc/new']],
+    }[tab];
+    body.replaceChildren(rows.length ? h('table', { class: 'clickable' },
+      h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Type'), h('th', {}, 'Client'), h('th', {}, 'Status'), h('th', {})),
+      rows.map((it) => h('tr', { onclick: () => (location.hash = it.href) },
+        h('td', {}, h('a', { class: 'row-link', href: it.href }, h('strong', {}, it.title)), h('div', { class: 'small' }, new Date(it.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))),
+        h('td', {}, h('span', { class: `type type-${it.type}` }, it.type === 'proposal' ? 'Proposal' : 'Document')),
+        h('td', {}, it.who, h('div', { class: 'small' }, it.email)),
+        h('td', {}, it.pill, it.extra ? h('div', { class: 'small' }, it.extra) : null),
+        h('td', { class: 'go', 'aria-hidden': 'true' }, '›'))))
+      : emptyState(...empty));
+  };
+  render();
+  app.replaceChildren(h('div', { class: 'card' }, tabs, propErr ? h('div', { class: 'msg err' }, `Proposals: ${propErr}`) : null, body));
+}
+
+async function docDetail(id) {
+  app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  let doc;
+  try { doc = (await api('list')).find((d) => d.id === id); } catch (e) { return; }
+  if (!doc) return app.replaceChildren(h('div', { class: 'msg err' }, 'That document was not found.'));
+  const pdfUrl = `/api/esign/pdf?d=${doc.id}&t=${doc.token}`;
+  const msg = h('div');
+  const email = async () => {
+    if (!confirm(`Email the signing link to ${doc.signer.email}?`)) return;
+    try { await api('send', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); docDetail(id); }
+    catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); }
+  };
+  setFocus({
+    crumb: 'Document details',
+    status: pill(docStatus(doc), docTone(doc)),
+    actions: [
+      { icon: 'eye', label: 'View PDF', href: pdfUrl },
+      doc.status === 'sent' ? { icon: 'external', label: 'Preview as signer', href: signLink(doc) + '&preview=1' } : null,
+      doc.status === 'sent' ? { icon: 'copy', label: 'Copy signing link', onclick: (e) => copyTip(signLink(doc), e.currentTarget) } : null,
+      doc.status !== 'completed' ? null : { icon: 'download', label: 'Download signed PDF', href: pdfUrl + '&download=1' },
+      '|',
+      { icon: 'trash', label: 'Delete', danger: true, onclick: async () => {
+        if (!confirm(`Delete "${doc.title}" and its files? This can't be undone.`)) return;
+        await api('delete', { method: 'POST', body: JSON.stringify({ id: doc.id }) }); location.hash = '';
+      } },
+    ],
+    primary: doc.status === 'completed' ? { icon: 'download', label: 'Download signed PDF', href: pdfUrl + '&download=1' }
+      : doc.status === 'draft' ? { icon: 'edit', label: 'Add your signature', onclick: () => countersign(doc) }
+      : { icon: 'mail', label: doc.emailedAt ? 'Resend to signer' : 'Email signer', onclick: email },
+  });
+  const events = [...(doc.events || [])].reverse();
+  const pages = h('div', { class: 'doc-pages' }, h('p', { class: 'muted' }, 'Loading PDF…'));
+  app.replaceChildren(h('div', { class: 'focus-layout' },
+    h('div', { class: 'focus-main' },
+      h('div', { class: 'focus-head' }, h('h1', {}, doc.title), h('p', { class: 'muted' }, `For ${doc.signer.name} · ${doc.signer.email}`)),
+      msg, pages),
+    h('aside', { class: 'focus-side' },
+      h('section', { class: 'side-card' }, h('h2', {}, 'History'),
+        events.length ? h('ol', { class: 'act-list' }, events.map((e) => h('li', { class: 'act-item' }, h('span', { class: 'act-dot' }),
+          h('div', {}, h('p', { class: 'act-label' }, e.label), h('time', {}, new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }))))))
+          : h('p', { class: 'muted', style: 'margin:0' }, 'No activity yet.')))));
+  try {
+    const buf = await (await fetch(pdfUrl)).arrayBuffer();
+    await renderPdf(new Uint8Array(buf), pages);
+  } catch (e) { pages.replaceChildren(h('p', { class: 'muted' }, 'Could not show the PDF here. ', h('a', { href: pdfUrl, target: '_blank', rel: 'noopener' }, 'Open it in a new tab.'))); }
+}
+
+/** Copies text and swaps the button's tooltip to "Copied" for a moment. */
+function copyTip(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    const o = btn.dataset.tip; btn.dataset.tip = 'Copied'; btn.classList.add('tip-on');
+    setTimeout(() => { btn.dataset.tip = o; btn.classList.remove('tip-on'); }, 1200);
+  });
 }
 
 function countersign(doc) {
+  setFocus({ crumb: 'Add your signature' });
+  window.scrollTo(0, 0);
   const pad = signaturePad({ typedName: 'Andrew Daniels' });
   const emailNow = h('input', { type: 'checkbox' });
   const status = h('div');
@@ -118,7 +244,7 @@ function countersign(doc) {
       const link = signLink(doc);
       status.replaceChildren(h('div', { class: 'msg ok' }, out.emailed ? `Signed and emailed to ${doc.signer.email}.` : 'Signed. Not emailed yet.',
         h('div', { class: 'linkbox' }, h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn sm', type: 'button', onclick: (e) => copy(link, e.target) }, 'Copy')),
-        h('div', { style: 'margin-top:8px' }, h('a', { href: link + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back to list'))));
+        h('div', { style: 'margin-top:8px' }, h('a', { href: link + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#' }, 'Back to dashboard'))));
       btn.textContent = 'Signed';
     } catch (e) { status.replaceChildren(h('div', { class: 'msg err' }, e.message)); btn.disabled = false; btn.textContent = 'Sign and finish'; }
   } }, 'Sign and finish');
@@ -129,7 +255,7 @@ function countersign(doc) {
     pad.el,
     h('label', { class: 'check' }, emailNow, h('span', {}, `Email the signing link to ${doc.signer.name} now. Leave this off to preview first.`)),
     btn, status,
-    h('p', { style: 'margin:12px 0 0' }, h('a', { href: '#', class: 'small', onclick: (e) => { e.preventDefault(); home(); } }, '← Back to list'))));
+    h('p', { style: 'margin:12px 0 0' }, h('a', { href: '#', class: 'small', onclick: (e) => { if (!location.hash) { e.preventDefault(); home(); } } }, '← Back to dashboard'))));
 }
 
 function editor() {
@@ -270,7 +396,7 @@ function editor() {
       status.replaceChildren(h('div', { class: 'msg ok' },
         out.emailed ? `Emailed to ${sEmail.value}.` : 'Link created. Not emailed yet.',
         h('div', { class: 'linkbox' }, link, cb),
-        h('div', { style: 'margin-top:8px' }, h('a', { href: out.url + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back to list'))));
+        h('div', { style: 'margin-top:8px' }, h('a', { href: out.url + '&preview=1', target: '_blank', rel: 'noopener' }, 'Preview as signer'), ' · ', h('a', { href: '#' }, 'Back to dashboard'))));
       createBtn.textContent = 'Created';
     } catch (e) { err(e.message); createBtn.disabled = false; createBtn.textContent = 'Create signing link'; }
   }

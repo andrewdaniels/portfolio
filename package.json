@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "astro dev",
+    "dev:netlify": "astro dev stop >/dev/null 2>&1; npx -y netlify-cli dev --port 8888",
+    "demo": "node scripts/demo-proposal.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },

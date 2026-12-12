@@ -1,5 +1,9 @@
 // Dashboard screens for proposals: the editor (new or edit) and the detail view.
 import { h } from '/sign/esign.js';
+import { datePicker } from '/sign/admin/datepicker.js';
+import { TEMPLATES } from '/sign/admin/templates.js';
+import { setFocus, pill } from '/sign/admin/focus.js';
+import { sendDialog } from '/sign/admin/send-dialog.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -14,7 +18,8 @@ const papi = async (path, opts = {}) => {
 };
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
+export const proposalTone = (p) => p.status === 'accepted' ? 'ok' : p.status === 'sent' ? 'info' : 'neutral';
+export const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
 /** Opens the MSA + SOW this proposal would produce, as a PDF in a new tab. */
 async function previewAgreement(id, btn) {
   const win = window.open('about:blank', '_blank');
@@ -27,25 +32,30 @@ async function previewAgreement(id, btn) {
   } catch (e) { win?.close(); alert(e.message); }
   finally { if (btn) btn.disabled = false; }
 }
-const back = () => h('a', { class: 'back', href: '#' }, '← Dashboard');
 
 // ---------- Editor ----------
-export async function proposalEditor(id) {
+export async function proposalEditor(id, preset, presetId = '') {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let p = { title: '', subtitle: '', client: {}, intro: '', sections: [{ id: 's1', heading: 'Goals', body: '' }, { id: 's2', heading: 'Scope of work', body: '' }],
     timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' }, validUntil: '',
     agreement: { revisions: 2, hourlyRate: 150, outOfScope: 'Front-end or back-end development, copywriting, brand identity or logo work, and ongoing support after handoff.', clientInputs: '', specificTerms: '' } };
   if (id) { try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); } }
+  else if (preset) p = preset;
 
   const input = (value, attrs = {}) => h('input', { type: 'text', value: value ?? '', ...attrs });
   const area = (value, rows = 4, attrs = {}) => { const t = h('textarea', { rows, ...attrs }); t.value = value ?? ''; return t; };
   const field = (label, el, hint) => h('label', { class: 'f' }, label, el, hint ? h('span', { class: 'small' }, hint) : null);
 
-  const title = input(p.title, { placeholder: 'Lithary brand and product design' });
-  const subtitle = input(p.subtitle, { placeholder: 'One line on what this is' });
-  const cName = input(p.client.name, { autocomplete: 'off', placeholder: 'Rob Rask' });
-  const cEmail = input(p.client.email, { type: 'email', autocomplete: 'off', placeholder: 'rob@company.com' });
-  const cCompany = input(p.client.company, { placeholder: 'Company' });
+  // Ghost fields: text that looks like the document, with a label for screen readers.
+  const ghost = (value, cls, attrs) => input(value, { class: `ghost ${cls}`, ...attrs });
+  const autogrow = (t) => { const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; }; t.addEventListener('input', fit); requestAnimationFrame(fit); return t; };
+  const title = ghost(p.title, 'g-title', { placeholder: 'Proposal title', 'aria-label': 'Title' });
+  const subtitle = ghost(p.subtitle, 'g-sub', { placeholder: 'One line on what this is', 'aria-label': 'Summary' });
+  const cName = ghost(p.client.name, 'g-name', { autocomplete: 'off', placeholder: 'Client name', 'aria-label': 'Client name' });
+  const cEmail = ghost(p.client.email, 'g-meta', { type: 'email', autocomplete: 'off', placeholder: 'client@company.com', 'aria-label': 'Client email' });
+  const cCompany = ghost(p.client.company, 'g-meta', { placeholder: 'Company', 'aria-label': 'Company' });
+  const fitEmail = () => { cEmail.size = Math.max((cEmail.value || cEmail.placeholder).length, 4); };
+  cEmail.addEventListener('input', fitEmail); fitEmail();
   const cTitle = input(p.client.title, { placeholder: 'Founder' });
   const cLegal = input(p.client.legalName, { placeholder: 'Company LLC' });
   const cEntity = input(p.client.entity, { placeholder: 'a Texas limited liability company' });
@@ -56,8 +66,8 @@ export async function proposalEditor(id) {
   const aOut = area(ag.outOfScope, 2, { placeholder: 'Development, copywriting, ongoing support…' });
   const aInputs = area(ag.clientInputs, 2, { placeholder: 'Brand assets, product access, availability for a kickoff call and timely feedback.' });
   const aTerms = area(ag.specificTerms, 2, { placeholder: 'Optional. Anything that overrides the MSA for this project only, stated expressly.' });
-  const intro = area(p.intro, 4, { placeholder: 'The opportunity, in a short paragraph or two.' });
-  const valid = h('input', { type: 'date', value: p.validUntil || '' });
+  const intro = autogrow(area(p.intro, 3, { class: 'ghost g-body', placeholder: 'Overview: the opportunity, in a short paragraph or two.', 'aria-label': 'Overview' }));
+  const valid = datePicker(p.validUntil || '', { placeholder: 'No expiry date' });
   const terms = area(p.pricing.terms, 2);
 
   // Repeating rows
@@ -105,13 +115,12 @@ export async function proposalEditor(id) {
   async function save(mode) {
     status.replaceChildren();
     const data = collect();
-    if (mode === 'send' && !confirm(`Email this proposal to ${data.client.email || 'the client'}?`)) return;
     const preview = mode === 'preview' ? window.open('about:blank', '_blank') : null;
     [saveBtn, previewBtn, sendBtn].forEach((b) => (b.disabled = true));
     try {
       const out = await papi('save', { method: 'POST', body: JSON.stringify({ id, proposal: data }) });
       id = out.id;
-      if (mode === 'send') await papi('send', { method: 'POST', body: JSON.stringify({ id }) });
+      if (mode === 'send') openSendFor = id; // the detail view opens the send dialog
       if (preview) preview.location = out.url + '&admin=1';
       location.hash = `#proposal/${id}`;
     } catch (e) {
@@ -121,108 +130,101 @@ export async function proposalEditor(id) {
     }
   }
 
+  // New proposals can start from a template. Client details carry over; everything else is replaced.
+  const useTemplate = (tpl) => {
+    const cur = collect();
+    const typed = cur.title || cur.intro || cur.sections.some((x) => x.body);
+    if (typed && !confirm(`Replace what you've written with the "${tpl.name}" template? Client details stay.`)) return;
+    proposalEditor(undefined, {
+      title: tpl.title, subtitle: tpl.subtitle, intro: tpl.intro, client: cur.client, validUntil: cur.validUntil,
+      sections: tpl.sections.map((x, k) => ({ id: `s${k + 1}`, ...x })),
+      timeline: tpl.timeline.map((x) => ({ ...x })),
+      pricing: { currency: 'USD', items: tpl.items.map((x) => ({ ...x, amount: '' })), terms: cur.pricing.terms },
+      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope },
+    }, tpl.id);
+  };
+  const templates = id ? null : h('div', { class: 'tpl-strip' },
+    h('span', { class: 'tpl-label' }, 'Start from a template'),
+    h('div', { class: 'tpl-list' }, TEMPLATES.map((tpl) => h('button', { type: 'button', class: `tpl${presetId === tpl.id ? ' on' : ''}`, onclick: () => useTemplate(tpl) },
+      h('strong', {}, tpl.name), h('span', {}, tpl.blurb)))));
+
+  const part = (label, ...kids) => h('section', { class: 'sheet-part' }, label ? h('h2', { class: 'part-label' }, label) : null, ...kids);
+  setFocus({ crumb: id ? 'Edit proposal' : 'New proposal' });
   ctx.app.replaceChildren(h('div', { class: 'p-edit' },
-    back(),
-    h('h1', {}, id ? 'Edit proposal' : 'New proposal'),
+    h('h1', { class: 'p-edit-title' }, id ? 'Edit proposal' : 'New proposal'),
     p.status === 'sent' ? h('p', { class: 'muted' }, 'This proposal has been sent. Saving logs your changes in its activity, so the client can see what changed.') : null,
-    h('div', { class: 'card' }, h('h2', {}, 'Client'),
-      h('div', { class: 'grid3' }, field('Name', cName), field('Email', cEmail), field('Company', cCompany)),
-      h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
-        h('summary', {}, 'Details for the agreement'),
-        h('p', { class: 'small', style: 'margin:4px 0 10px' }, 'Filled into the MSA and the signature block. Leave blank to use the company name.'),
-        h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
-    h('div', { class: 'card' }, h('h2', {}, 'Proposal'),
-      field('Title', title), field('Summary', subtitle, 'Shown under the title.'), field('Overview', intro), field('Valid until', valid)),
-    h('div', { class: 'card' }, h('h2', {}, 'Sections'), sections.el),
-    h('div', { class: 'card' }, h('h2', {}, 'Timeline'), h('div', { class: 'row-grid t-row row-head' }, h('span', {}, 'Phase'), h('span', {}, 'Duration'), h('span', {}, 'Details')), timeline.el),
-    h('div', { class: 'card' }, h('h2', {}, 'Investment'),
-      h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
-      h('p', { class: 'p-total' }, 'Total ', totalEl),
-      field('Payment terms', terms)),
-    h('div', { class: 'card' }, h('h2', {}, 'Agreement'),
-      h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
-      h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
-      field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms)),
+    templates,
+    h('div', { class: 'sheet' },
+      part('Client',
+        cName,
+        h('div', { class: 'g-row' }, cEmail, h('span', { class: 'g-dot', 'aria-hidden': 'true' }, '·'), cCompany),
+        h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
+          h('summary', {}, 'Details for the agreement'),
+          h('p', { class: 'small', style: 'margin:4px 0 10px' }, 'Filled into the MSA and the signature block. Leave blank to use the company name.'),
+          h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
+      part('Proposal',
+        title, subtitle, intro,
+        h('div', { class: 'g-valid' }, h('span', { class: 'small' }, 'Valid until'), valid.el)),
+      part('Sections', sections.el),
+      part('Timeline', h('div', { class: 'row-grid t-row row-head' }, h('span', {}, 'Phase'), h('span', {}, 'Duration'), h('span', {}, 'Details')), timeline.el),
+      part('Investment',
+        h('div', { class: 'row-grid p-row row-head' }, h('span', {}, 'Item'), h('span', {}, 'Details'), h('span', {}, 'Amount (USD)')), pricing.el,
+        h('p', { class: 'p-total' }, 'Total ', totalEl),
+        field('Payment terms', terms)),
+      part('Agreement',
+        h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
+        h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
+        field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms))),
     h('div', { class: 'p-actions' }, status, saveBtn, previewBtn, sendBtn)));
-  (id ? title : cName).focus();
+  (id || preset ? title : cName).focus();
 }
 
+let openSendFor = null;
+
 // ---------- Detail ----------
+// A focus view: the proposal itself fills the page (as the client sees it, with comments and
+// activity on the right), and the actions live in the top bar.
 export async function proposalDetail(id) {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let p;
-  try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(back(), h('div', { class: 'msg err' }, e.message)); }
-  const total = p.pricing.items.reduce((s, i) => s + i.amount, 0);
-  const views = p.activity.filter((a) => a.kind === 'viewed');
-  const msg = h('div');
-
-  const actions = h('div', { class: 'row-actions', style: 'justify-content:flex-start' },
-    h('a', { class: 'btn', href: p.url + '&admin=1', target: '_blank', rel: 'noopener' }, 'Open proposal'),
-    p.status !== 'accepted' ? h('a', { class: 'btn ghost', href: `#proposal/${id}/edit` }, 'Edit') : null,
-    p.status !== 'accepted' ? h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
-      if (!confirm(`Email the proposal to ${p.client.email}?`)) return;
-      e.target.disabled = true;
-      try { await papi('send', { method: 'POST', body: JSON.stringify({ id }) }); proposalDetail(id); }
-      catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); e.target.disabled = false; }
-    } }, p.sentAt ? 'Resend' : 'Send to client') : null,
-    h('button', { class: 'btn ghost', type: 'button', onclick: (e) => ctx.copy(p.url, e.target) }, 'Copy client link'),
-    p.status !== 'accepted' ? h('button', { class: 'btn ghost', type: 'button', onclick: (e) => previewAgreement(id, e.target) }, 'Preview agreement') : null,
-    h('button', { class: 'btn ghost', type: 'button', title: 'Delete', onclick: async () => {
-      if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
-      await papi('delete', { method: 'POST', body: JSON.stringify({ id }) }); location.hash = '';
-    } }, 'Delete'));
-
-  const stat = (label, value, sub) => h('div', { class: 'stat' }, h('span', {}, label), h('strong', {}, value), sub ? h('em', {}, sub) : null);
-  const signCard = p.signDoc ? h('div', { class: 'card' }, h('h2', {}, 'Agreement'),
-    h('p', { class: 'muted', style: 'margin-bottom:10px' }, p.signDoc.title),
-    h('div', { class: 'row-actions', style: 'justify-content:flex-start' },
-      p.signDoc.status === 'draft' ? h('button', { class: 'btn', type: 'button', onclick: () => ctx.countersign(p.signDoc) }, 'Add your signature and send')
-        : p.signDoc.status === 'completed' ? h('a', { class: 'btn', href: `/api/esign/pdf?d=${p.signDoc.id}&t=${p.signDoc.token}&download=1` }, 'Signed PDF')
-        : h('span', { class: 'pill' }, p.signDoc.emailedAt ? `Sent for signature ${new Date(p.signDoc.emailedAt).toLocaleDateString()}` : 'Ready to send'),
-      h('a', { class: 'btn ghost', href: `/api/esign/pdf?d=${p.signDoc.id}&t=${p.signDoc.token}`, target: '_blank', rel: 'noopener' }, 'View PDF'))) : null;
-
-  const byPart = {};
-  for (const c of p.comments) (byPart[c.section] ||= []).push(c);
-  const partName = (k) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', general: 'General' })[k] || p.sections.find((s) => s.id === k)?.heading || k;
-
-  ctx.app.replaceChildren(h('div', { class: 'p-detail' },
-    back(),
-    h('div', { class: 'p-head' },
-      h('div', {}, h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
-        h('h1', {}, p.title),
-        h('p', { class: 'muted' }, `${p.client.company || p.client.name} · ${p.client.name} · ${p.client.email}`))),
-    actions, msg,
-    h('div', { class: 'stats' },
-      stat('Investment', money(total, p.pricing.currency)),
-      stat('Sent', p.sentAt ? when(p.sentAt) : 'Not yet'),
-      stat('Views', String(views.length), views[0] ? `Last ${when(views[0].at)}` : null),
-      stat('Comments', String(p.comments.length)),
-      p.validUntil ? stat('Valid until', new Date(p.validUntil + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : null),
-    h('div', { class: 'p-cols' },
-      h('div', {},
-        signCard,
-        h('div', { class: 'card' }, h('h2', {}, 'Comments'),
-          p.comments.length ? Object.entries(byPart).map(([k, cs]) => h('div', { class: 'c-group' }, h('h3', {}, partName(k)),
-            cs.map((c) => h('div', { class: `c-line ${c.author}` }, h('strong', {}, c.name), h('span', { class: 'small' }, ` · ${when(c.at)}`), h('p', {}, c.text)))))
-            : h('p', { class: 'muted', style: 'margin:0' }, 'No comments yet.'),
-          p.comments.length ? h('a', { class: 'small', href: p.url + '&admin=1', target: '_blank', rel: 'noopener', style: 'display:inline-block;margin-top:8px;color:var(--ink)' }, 'Reply on the proposal →') : null)),
-      h('div', { class: 'card' }, h('h2', {}, 'Activity'),
-        h('ol', { class: 'act-list' }, p.activity.map((a) => h('li', { class: `act-item k-${a.kind}` }, h('span', { class: 'act-dot' }),
-          h('div', {}, h('p', { class: 'act-label' }, a.label), a.detail ? h('p', { class: 'act-detail' }, a.detail) : null, h('time', {}, when(a.at))))))))));
+  try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
+  const open = p.status !== 'accepted';
+  const sd = p.signDoc;
+  const sdPdf = sd ? `/api/esign/pdf?d=${sd.id}&t=${sd.token}` : '';
+  const send = () => sendDialog(p, async (body) => {
+    await papi('send', { method: 'POST', body: JSON.stringify({ id, ...body }) });
+    proposalDetail(id);
+  });
+  const views = p.activity.filter((a) => a.kind === 'viewed').length;
+  const label = p.status === 'accepted'
+    ? (sd?.status === 'completed' ? 'Signed' : sd?.status === 'draft' ? 'Accepted · sign the agreement' : sd?.emailedAt ? 'Accepted · agreement sent' : 'Accepted')
+    : p.status === 'sent' ? (views ? `Sent · viewed ${views}×` : 'Sent · not viewed') : 'Draft';
+  const tone = p.status === 'accepted' ? (sd?.status === 'draft' ? 'warn' : 'ok') : proposalTone(p);
+  setFocus({
+    crumb: 'Proposal details',
+    status: pill(label, tone),
+    actions: [
+      { icon: 'eye', label: 'Open proposal in a new tab', href: p.url + '&admin=1' },
+      open ? { icon: 'edit', label: 'Edit', onclick: () => (location.hash = `#proposal/${id}/edit`) } : null,
+      { icon: 'copy', label: 'Copy client link', onclick: (e) => ctx.copyTip(p.url, e.currentTarget) },
+      open ? { icon: 'external', label: 'Preview agreement (MSA and SOW)', onclick: (e) => previewAgreement(id, e.currentTarget) } : null,
+      sd ? { icon: 'fileSearch', label: 'View agreement PDF', href: sdPdf } : null,
+      sd?.status === 'completed' ? { icon: 'download', label: 'Download signed agreement', href: sdPdf + '&download=1' } : null,
+      '|',
+      { icon: 'trash', label: 'Delete', danger: true, onclick: async () => {
+        if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
+        await papi('delete', { method: 'POST', body: JSON.stringify({ id }) }); location.hash = '';
+      } },
+    ],
+    primary: open ? { icon: 'mail', label: p.sentAt ? 'Resend to client' : 'Send to client', onclick: send }
+      : sd?.status === 'draft' ? { icon: 'edit', label: 'Sign agreement', onclick: () => ctx.countersign(sd) }
+      : sd?.status === 'completed' ? { icon: 'download', label: 'Signed agreement', href: sdPdf + '&download=1' } : null,
+  });
+  if (openSendFor === id && open) { openSendFor = null; send(); }
+  const frame = h('iframe', { class: 'p-frame', title: `Proposal: ${p.title}`, src: `${p.url}&admin=1&embed=1` });
+  ctx.app.replaceChildren(h('div', { class: 'p-embed' }, frame));
 }
 
 /** The dashboard's proposals table; each row opens its detail view. */
-export async function proposalsTable() {
-  let list = [];
-  try { list = await papi('list', { headers: {} }); } catch (e) { return h('div', { class: 'msg err' }, `Proposals: ${e.message}`); }
-  return h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h1', {}, 'Proposals'), h('a', { class: 'btn sm', href: '#proposal/new' }, 'New proposal')),
-    list.length ? h('table', { class: 'clickable' }, h('tr', {}, h('th', {}, 'Proposal'), h('th', {}, 'Client'), h('th', {}, 'Status'), h('th', {})),
-      list.map((p) => h('tr', { onclick: (e) => { if (!e.target.closest('button,a')) location.hash = `#proposal/${p.id}`; } },
-        h('td', {}, h('strong', {}, p.title), h('div', { class: 'small' }, new Date(p.createdAt).toLocaleString())),
-        h('td', {}, p.client.company || p.client.name, h('div', { class: 'small' }, p.client.email)),
-        h('td', {}, h('span', { class: `pill ${p.status === 'accepted' ? 'completed' : ''}` }, statusLabel(p)),
-          p.comments ? h('div', { class: 'small' }, `${p.comments} comment${p.comments > 1 ? 's' : ''}`) : null),
-        h('td', {}, h('div', { class: 'row-actions' }, h('a', { class: 'btn ghost sm', href: `#proposal/${p.id}` }, 'Details'))))))
-      : h('p', { class: 'muted' }, 'No proposals yet. Create one here, or ask Claude to write one for you.'));
-}
+/** Proposal summaries for the dashboard list. */
+export const listProposals = () => papi('list', { headers: {} });

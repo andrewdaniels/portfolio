@@ -22,7 +22,9 @@ const json = (data, status = 200) =>
   });
 const fail = (msg, status = 400) => json({ error: msg }, status);
 
-const store = () => getStore({ name: 'esign', consistency: 'strong' });
+// Strong reads need Netlify's edge; the local `netlify dev` blob store doesn't support them.
+const consistency = () => (process.env.NETLIFY_DEV === 'true' ? {} : { consistency: 'strong' });
+const store = () => getStore({ name: 'esign', ...consistency() });
 const sender = () => {
   const email = env('ESIGN_SENDER_EMAIL');
   if (!email) throw new Error('ESIGN_SENDER_EMAIL is not set.');
@@ -190,7 +192,8 @@ async function list() {
   return json(
     metas.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((m) => ({
       id: m.id, title: m.title, signer: m.signer, status: m.status, createdAt: m.createdAt,
-      emailedAt: m.emailedAt, completedAt: m.completedAt, token: m.token,
+      emailedAt: m.emailedAt, completedAt: m.completedAt, token: m.token, message: m.message,
+      events: (m.events || []).map((e) => ({ at: e.at, label: e.label })),
     })),
   );
 }
