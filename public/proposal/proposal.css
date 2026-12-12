@@ -236,3 +236,9 @@ html.embed .part { scroll-margin-top: 16px; }
 .c-sec-last b { color: var(--ink); font-weight: 600; }
 .c-sec time { font-size: 12px; color: var(--faint); }
 @media (max-width: 1239px) { html.embed .layout { grid-template-columns: minmax(0, 1fr); } html.embed .layout.owner .side { order: 1; } }
+
+/* mini=1: preview inside the send dialog */
+html.mini, html.mini body { overflow: hidden; background: transparent; }
+html.mini .layout { display: block; padding: 0; }
+html.mini .side, html.mini .c-scrim { display: none !important; }
+html.mini .doc { max-width: none; border-radius: 0; box-shadow: none; }

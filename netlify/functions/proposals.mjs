@@ -105,11 +105,15 @@ function diff(a, b) {
   return out;
 }
 
+/** What the client may do on the proposal page. Proposals saved before these existed allow everything. */
+const settings = (p) => ({ accept: true, comments: true, signature: true, ...(p.settings || {}) });
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
 const publicView = (p) => ({
   id: p.id, status: p.status, title: p.title, subtitle: p.subtitle, client: p.client, intro: p.intro,
   sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement,
   createdAt: p.createdAt, sentAt: p.sentAt, acceptedAt: p.acceptedAt, acceptedBy: p.acceptedBy,
-  sender: { name: p.sender.name }, comments: p.comments,
+  sender: { name: p.sender.name }, comments: p.comments, settings: settings(p),
 });
 
 // ---------- client ----------
@@ -141,7 +145,7 @@ const KIND = { Created: 'created', Edited: 'edited' };
 async function activity(p, admin) {
   const items = p.events.map((e) => {
     const kind = e.kind || KIND[e.label] || (e.label.startsWith('Emailed') ? 'sent' : e.label.startsWith('Accepted') ? 'accepted' : e.label === 'Viewed' ? 'viewed' : 'other');
-    return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: e.detail };
+    return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: kind === 'sent' && !admin ? undefined : e.detail };
   });
   for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} ${c.parent ? 'replied on' : 'commented on'} ${sectionName(p, c.section)}` });
   if (p.signDocId) {
@@ -158,6 +162,7 @@ async function comment(req, context) {
   const admin = isAdmin(req);
   const p = admin ? await load(b.p) : await load(b.p, b.t);
   if (!p) return fail('Not found.', 404);
+  if (!admin && !settings(p).comments) return fail('Comments are turned off for this proposal.', 403);
   const text = str(b.text, 2000);
   if (!text) return fail('Write a comment first.');
   const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro'].includes(b.section)
@@ -198,13 +203,16 @@ async function accept(req, context) {
   if (!p) return fail('Not found.', 404);
   if (p.status === 'accepted') return fail('This proposal has already been accepted.', 409);
   if (p.status === 'draft') return fail("This proposal hasn't been sent yet.", 409);
+  if (!settings(p).accept) return fail(`${p.sender.name} hasn't turned on accepting for this proposal.`, 403);
   if (p.validUntil && new Date(`${p.validUntil}T23:59:59Z`) < new Date()) return fail('This proposal has expired. Please contact Andrew for an updated one.', 409);
   const name = str(b.name, 120);
   if (!name || b.agree !== true) return fail('Type your name and confirm to accept.');
 
   const now = new Date().toISOString();
-  const { bytes, fields } = await buildSow({ proposal: p, acceptedAt: now });
-  const doc = await createSignDoc({
+  // With signature off, accepting is the agreement step: no MSA + SOW is created for e-signing.
+  const sign = settings(p).signature;
+  const { bytes, fields } = sign ? await buildSow({ proposal: p, acceptedAt: now }) : {};
+  const doc = sign && await createSignDoc({
     store: esignStore(), pdfBytes: bytes,
     title: `${p.title} - MSA + SOW`.slice(0, 200),
     signer: { name: p.client.name, email: p.client.email }, sender: p.sender,
@@ -214,7 +222,7 @@ async function accept(req, context) {
   p.status = 'accepted';
   p.acceptedAt = now;
   p.acceptedBy = name;
-  p.signDocId = doc.id;
+  if (doc) p.signDocId = doc.id;
   p.events.push({ at: now, kind: 'accepted', label: `Accepted by ${name}`, ...who(req, context) });
   await save(p);
 
@@ -224,8 +232,8 @@ async function accept(req, context) {
       to: `${p.sender.name} <${p.sender.email}>`, replyTo: p.client.email,
       subject: `${name} accepted "${p.title}"`,
       html: emailShell(`<p><strong>${esc(name)}</strong> (${esc(p.client.company || p.client.email)}) accepted <strong>${esc(p.title)}</strong>.</p>
-        <p>The MSA and SOW are ready. Add your signature and send it to ${esc(p.client.name.split(' ')[0])} to sign.</p>
-        ${button(`${origin}/sign/admin/`, 'Review and countersign')}`, origin),
+        ${doc ? `<p>The MSA and SOW are ready. Add your signature and send it to ${esc(p.client.name.split(' ')[0])} to sign.</p>
+        ${button(`${origin}/sign/admin/#doc/${doc.id}`, 'Review and countersign')}` : button(`${origin}/sign/admin/#proposal/${p.id}`, 'View the proposal')}`, origin),
     });
   } catch (e) { console.error('proposal accept email failed', e); }
   return json({ ok: true, acceptedAt: now });
@@ -257,25 +265,43 @@ async function send(req) {
   const p = await load(b.id);
   if (!p) return fail('Not found.', 404);
   if (p.status === 'accepted') return fail('Already accepted.', 409);
+  // Recipients: the client by default, plus anyone Andrew adds.
+  const to = [...new Set((Array.isArray(b.to) && b.to.length ? b.to : [p.client.email]).map((e) => str(e, 200).toLowerCase()))];
+  if (!to.length) return fail('Add at least one email address.');
+  if (to.length > 10) return fail('Send to 10 people or fewer at a time.');
+  const bad = to.find((e) => !EMAIL.test(e));
+  if (bad) return fail(`"${bad}" isn't a valid email address.`);
+  if (b.settings) {
+    const s = b.settings;
+    p.settings = { accept: s.accept !== false, comments: s.comments !== false, signature: s.accept !== false && s.signature !== false };
+  }
+  const opt = settings(p);
   const origin = new URL(req.url).origin;
   const total = p.pricing.items.reduce((n, i) => n + i.amount, 0);
-  await sendEmail({
-    to: `${p.client.name} <${p.client.email}>`, replyTo: p.sender.email,
-    subject: `Proposal: ${p.title}`,
-    html: emailShell(`<p>Hi ${esc(p.client.name.split(' ')[0])},</p>
-      <p>${esc(p.sender.name)} sent you a proposal: <strong>${esc(p.title)}</strong>${total ? ` (${esc(money(total, p.pricing.currency))})` : ''}.</p>
-      ${b.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(str(b.message, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
-      <p>You can comment on any section, and accept it when you're ready.</p>
-      ${button(link(origin, p) + '&src=email', 'View the proposal')}
-      <p style="color:#626669;font-size:13px">This link is private to you. Please don't forward it.</p>`, origin),
-  });
+  const can = [opt.comments && 'comment on any section', opt.accept && "accept it when you're ready"].filter(Boolean);
+  for (const email of to) {
+    const isClient = email === p.client.email.toLowerCase();
+    await sendEmail({
+      to: isClient ? `${p.client.name} <${p.client.email}>` : email, replyTo: p.sender.email,
+      subject: `Proposal: ${p.title}`,
+      html: emailShell(`<p>Hi ${isClient ? esc(p.client.name.split(' ')[0]) : 'there'},</p>
+        <p>${esc(p.sender.name)} sent ${isClient ? 'you' : `${esc(p.client.company || p.client.name)}`} a proposal: <strong>${esc(p.title)}</strong>${total ? ` (${esc(money(total, p.pricing.currency))})` : ''}.</p>
+        ${b.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(str(b.message, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
+        ${can.length ? `<p>You can ${can.join(', and ')}.</p>` : ''}
+        ${button(link(origin, p) + '&src=email', 'View the proposal')}
+        <p style="color:#626669;font-size:13px">This link is private. Please don't forward it.</p>`, origin),
+    });
+  }
   const now = new Date().toISOString();
   const resend = !!p.sentAt;
   p.status = 'sent';
   p.sentAt = now;
-  p.events.push({ at: now, kind: 'sent', label: `${resend ? 'Resent' : 'Sent'} to ${p.client.email}` });
+  p.recipients = to;
+  const off = [!opt.accept && 'accepting', !opt.comments && 'comments'].filter(Boolean);
+  p.events.push({ at: now, kind: 'sent', label: `${resend ? 'Resent' : 'Sent'} to ${to.join(', ')}`,
+    detail: off.length ? `${off.join(' and ')} turned off`.replace(/^./, (c) => c.toUpperCase()) : (opt.accept && !opt.signature ? 'Accepting without an e-signed agreement' : undefined) });
   await save(p);
-  return json({ ok: true });
+  return json({ ok: true, to });
 }
 
 async function list(req) {
@@ -298,7 +324,7 @@ async function getOne(req, q) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
   }
-  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc });
+  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
 }
 
 async function remove(req) {

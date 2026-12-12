@@ -39,6 +39,8 @@ const admin = q.get('admin') === '1';
 // embed=1: shown inside the dashboard's proposal details view, which has its own top bar.
 const embed = admin && q.get('embed') === '1';
 if (embed) document.documentElement.classList.add('embed');
+// mini=1: the small preview in the dashboard's send dialog.
+if (embed && q.get('mini') === '1') document.documentElement.classList.add('mini');
 // Keep the theme in step with the dashboard around it.
 addEventListener('storage', (e) => { if (e.key === 'theme' && (e.newValue === 'light' || e.newValue === 'dark')) document.documentElement.dataset.theme = e.newValue; });
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -86,7 +88,9 @@ function render(p) {
   const cur = p.pricing?.currency || 'USD';
   const total = (p.pricing?.items || []).reduce((n, i) => n + (Number(i.amount) || 0), 0);
   const accepted = p.status === 'accepted';
-  $('#jumpAccept').hidden = accepted || admin;
+  const opt = p.settings || { accept: true, comments: true, signature: true };
+  $('#jumpAccept').hidden = accepted || admin || !opt.accept;
+  canComment = (admin || opt.comments) && !document.documentElement.classList.contains('mini');
 
   partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
   // Sections in reading order, each with its own comment thread.
@@ -196,12 +200,13 @@ function drawActivity(p) {
 // ---- Comments ----
 // Each section gets a small comment button that shows on hover (always on touch screens, or once the
 // section has comments). It opens the thread in the right sidebar, under Activity, like Google Docs.
-let panelEl, scrimEl, openSection = null;
+let panelEl, scrimEl, openSection = null, canComment = true;
 const pins = new Map();
 const CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>';
 const initials = (n) => n.split(' ').map((w) => w[0]).slice(0, 2).join('');
 
 function commentPin(p, sectionId) {
+  if (!canComment) return null;
   const btn = h('button', { class: 'c-pin', type: 'button', onclick: () => (openSection === sectionId ? closeComments() : openComments(p, sectionId, true)) });
   pins.set(sectionId, btn);
   drawPin(p, sectionId);
@@ -341,8 +346,12 @@ function acceptBlock(p, total, cur) {
   if (p.status === 'accepted') return h('section', { class: 'accept done', id: 'accept' },
     h('div', { class: 'accept-check' }, '✓'),
     h('h2', {}, 'Proposal accepted'),
-    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.sender.name} will send the MSA and Statement of Work for signature shortly.`));
+    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.settings?.signature === false ? `${p.sender.name} will be in touch about next steps.` : `${p.sender.name} will send the MSA and Statement of Work for signature shortly.`}`));
   if (admin) return h('section', { class: 'accept', id: 'accept' }, h('p', { class: 'soft' }, `You're viewing as ${p.sender.name}. Status: ${p.status}.`));
+  if (p.settings?.accept === false) return h('section', { class: 'accept', id: 'accept' },
+    h('h2', {}, 'Questions?'),
+    h('p', { class: 'soft' }, `Reply to ${p.sender.name}'s email${p.settings?.comments === false ? '' : ', or leave a comment on any section'}.`));
+  const sign = p.settings?.signature !== false;
 
   const name = h('input', { type: 'text', autocomplete: 'name', value: p.client.name, 'aria-label': 'Your full name' });
   const agree = h('input', { type: 'checkbox', onchange: () => (btn.disabled = !agree.checked) });
@@ -360,7 +369,9 @@ function acceptBlock(p, total, cur) {
   } }, 'Accept proposal');
   return h('section', { class: 'accept', id: 'accept' },
     h('h2', {}, 'Ready to start?'),
-    h('p', { class: 'soft' }, `Accepting tells ${p.sender.name} to prepare the Master Services Agreement and a Statement of Work based on this proposal${total ? ` (${money(total, cur)})` : ''}. You'll review and sign those next. Nothing is binding until both are signed.`),
+    h('p', { class: 'soft' }, sign
+      ? `Accepting tells ${p.sender.name} to prepare the Master Services Agreement and a Statement of Work based on this proposal${total ? ` (${money(total, cur)})` : ''}. You'll review and sign those next. Nothing is binding until both are signed.`
+      : `Accepting tells ${p.sender.name} you'd like to go ahead with this proposal${total ? ` (${money(total, cur)})` : ''}.`),
     h('label', { class: 'f' }, 'Your full name', name),
     h('label', { class: 'check' }, agree, h('span', {}, `I accept this proposal on behalf of ${p.client.company || p.client.name}.`)),
     btn, msg);

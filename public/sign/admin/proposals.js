@@ -3,6 +3,7 @@ import { h } from '/sign/esign.js';
 import { datePicker } from '/sign/admin/datepicker.js';
 import { TEMPLATES } from '/sign/admin/templates.js';
 import { setFocus, pill } from '/sign/admin/focus.js';
+import { sendDialog } from '/sign/admin/send-dialog.js';
 
 let ctx; // { app, copy, pw: () => string, home, countersign }
 export const initProposals = (c) => (ctx = c);
@@ -114,13 +115,12 @@ export async function proposalEditor(id, preset, presetId = '') {
   async function save(mode) {
     status.replaceChildren();
     const data = collect();
-    if (mode === 'send' && !confirm(`Email this proposal to ${data.client.email || 'the client'}?`)) return;
     const preview = mode === 'preview' ? window.open('about:blank', '_blank') : null;
     [saveBtn, previewBtn, sendBtn].forEach((b) => (b.disabled = true));
     try {
       const out = await papi('save', { method: 'POST', body: JSON.stringify({ id, proposal: data }) });
       id = out.id;
-      if (mode === 'send') await papi('send', { method: 'POST', body: JSON.stringify({ id }) });
+      if (mode === 'send') openSendFor = id; // the detail view opens the send dialog
       if (preview) preview.location = out.url + '&admin=1';
       location.hash = `#proposal/${id}`;
     } catch (e) {
@@ -179,6 +179,8 @@ export async function proposalEditor(id, preset, presetId = '') {
   (id || preset ? title : cName).focus();
 }
 
+let openSendFor = null;
+
 // ---------- Detail ----------
 // A focus view: the proposal itself fills the page (as the client sees it, with comments and
 // activity on the right), and the actions live in the top bar.
@@ -189,11 +191,10 @@ export async function proposalDetail(id) {
   const open = p.status !== 'accepted';
   const sd = p.signDoc;
   const sdPdf = sd ? `/api/esign/pdf?d=${sd.id}&t=${sd.token}` : '';
-  const send = async () => {
-    if (!confirm(`Email the proposal to ${p.client.email}?`)) return;
-    try { await papi('send', { method: 'POST', body: JSON.stringify({ id }) }); proposalDetail(id); }
-    catch (err) { alert(err.message); }
-  };
+  const send = () => sendDialog(p, async (body) => {
+    await papi('send', { method: 'POST', body: JSON.stringify({ id, ...body }) });
+    proposalDetail(id);
+  });
   const views = p.activity.filter((a) => a.kind === 'viewed').length;
   const label = p.status === 'accepted'
     ? (sd?.status === 'completed' ? 'Signed' : sd?.status === 'draft' ? 'Accepted · sign the agreement' : sd?.emailedAt ? 'Accepted · agreement sent' : 'Accepted')
@@ -219,6 +220,7 @@ export async function proposalDetail(id) {
       : sd?.status === 'draft' ? { icon: 'edit', label: 'Sign agreement', onclick: () => ctx.countersign(sd) }
       : sd?.status === 'completed' ? { icon: 'download', label: 'Signed agreement', href: sdPdf + '&download=1' } : null,
   });
+  if (openSendFor === id && open) { openSendFor = null; send(); }
   const frame = h('iframe', { class: 'p-frame', title: `Proposal: ${p.title}`, src: `${p.url}&admin=1&embed=1` });
   ctx.app.replaceChildren(h('div', { class: 'p-embed' }, frame));
 }
