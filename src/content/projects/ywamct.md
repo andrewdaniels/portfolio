@@ -8,8 +8,8 @@ summary: "A new site for a YWAM base in Almuñécar, Spain. One page has to recr
 overview: "Life begins where your comfort zone ends."
 outcome: "Launched in 2026, with DTS 2027 applications open and the hotel campaign 100% funded."
 tagline: "Life begins where your comfort zone ends."
-cover: "/media/ywamct/desktop.jpg"
-thumbs: ["/media/ywamct/hotel.jpg", "/media/ywamct/schools.jpg"]
+cover: "/media/ywamct/mockup-home.webp"
+thumbs: ["/media/ywamct/mockup-schools.webp", "/media/ywamct/mockup-hotel.webp", "/media/ywamct/mockup-steps.webp"]
 shots: ["/media/ywamct/mobile.jpg", "/media/ywamct/m1.jpg", "/media/ywamct/m2.jpg", "/media/ywamct/about.jpg"]
 gallery: "squares"
 order: 5

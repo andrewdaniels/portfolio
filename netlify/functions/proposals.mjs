@@ -14,8 +14,10 @@ const json = (data, status = 200) =>
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
   });
 const fail = (msg, status = 400) => json({ error: msg }, status);
-const store = () => getStore({ name: 'proposals', consistency: 'strong' });
-const esignStore = () => getStore({ name: 'esign', consistency: 'strong' });
+// Strong reads need Netlify's edge; the local `netlify dev` blob store doesn't support them.
+const consistency = () => (process.env.NETLIFY_DEV === 'true' ? {} : { consistency: 'strong' });
+const store = () => getStore({ name: 'proposals', ...consistency() });
+const esignStore = () => getStore({ name: 'esign', ...consistency() });
 const sender = () => {
   const email = env('ESIGN_SENDER_EMAIL');
   if (!email) throw new Error('ESIGN_SENDER_EMAIL is not set.');
@@ -41,6 +43,7 @@ const isEmail = (s) => /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(s || '');
 
 // ---------- shape ----------
 const str = (s, n) => String(s ?? '').trim().slice(0, n);
+const IMG_URL = /^(\/media\/[\w./-]+\.(?:webp|png|jpe?g|gif|avif)|\/api\/proposals\/image\?k=[a-f0-9]{18})$/;
 function clean(d) {
   const c = d.client || {}, a = d.agreement || {};
   const client = {
@@ -73,6 +76,13 @@ function clean(d) {
     },
     validUntil: /^\d{4}-\d{2}-\d{2}$/.test(d.validUntil || '') ? d.validUntil : '',
     agreement,
+    // Past work shown at the end of the proposal: a title, a short description and up to four images,
+    // either from the portfolio (/media/...) or uploaded here (/api/proposals/image?k=...).
+    caseStudies: (Array.isArray(d.caseStudies) ? d.caseStudies : []).slice(0, 8).map((c) => ({
+      title: str(c.title, 160), description: str(c.description, 700),
+      link: /^\/projects\/[\w-]+\/?$/.test(c.link || '') ? c.link : '',
+      images: (Array.isArray(c.images) ? c.images : []).filter((u) => IMG_URL.test(u || '')).slice(0, 4),
+    })).filter((c) => c.title || c.images.length),
   };
   if (!p.title) throw new Error('Add a title.');
   if (!client.name) throw new Error("Add the client's name.");
@@ -100,14 +110,19 @@ function diff(a, b) {
   if (a.validUntil !== b.validUntil && b.validUntil) out.push(`Valid until ${fmtDate(b.validUntil + 'T12:00:00Z')}`);
   if (!same(a.client, b.client)) out.push('Updated client details');
   if (!same(a.agreement || {}, b.agreement || {})) out.push('Updated agreement terms');
+  if (!same(a.caseStudies || [], b.caseStudies || [])) out.push('Updated the selected work');
   return out;
 }
 
+/** What the client may do on the proposal page. Proposals saved before these existed allow everything. */
+const settings = (p) => ({ accept: true, comments: true, signature: true, ...(p.settings || {}) });
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
 const publicView = (p) => ({
   id: p.id, status: p.status, title: p.title, subtitle: p.subtitle, client: p.client, intro: p.intro,
-  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement,
+  sections: p.sections, timeline: p.timeline, pricing: p.pricing, validUntil: p.validUntil, agreement: p.agreement, caseStudies: p.caseStudies || [],
   createdAt: p.createdAt, sentAt: p.sentAt, acceptedAt: p.acceptedAt, acceptedBy: p.acceptedBy,
-  sender: { name: p.sender.name }, comments: p.comments,
+  sender: { name: p.sender.name }, comments: p.comments, settings: settings(p),
 });
 
 // ---------- client ----------
@@ -139,9 +154,9 @@ const KIND = { Created: 'created', Edited: 'edited' };
 async function activity(p, admin) {
   const items = p.events.map((e) => {
     const kind = e.kind || KIND[e.label] || (e.label.startsWith('Emailed') ? 'sent' : e.label.startsWith('Accepted') ? 'accepted' : e.label === 'Viewed' ? 'viewed' : 'other');
-    return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: e.detail };
+    return { at: e.at, kind, label: kind === 'sent' && !admin ? `${p.sender.name} sent the proposal` : e.label, detail: kind === 'sent' && !admin ? undefined : e.detail };
   });
-  for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} commented on ${sectionName(p, c.section)}` });
+  for (const c of p.comments) items.push({ at: c.at, kind: 'comment', label: `${c.name} ${c.parent ? 'replied on' : 'commented on'} ${sectionName(p, c.section)}` });
   if (p.signDocId) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d?.emailedAt) items.push({ at: d.emailedAt, kind: 'agreement', label: 'Agreement sent for signature', detail: 'MSA and Statement of Work' });
@@ -156,11 +171,15 @@ async function comment(req, context) {
   const admin = isAdmin(req);
   const p = admin ? await load(b.p) : await load(b.p, b.t);
   if (!p) return fail('Not found.', 404);
+  if (!admin && !settings(p).comments) return fail('Comments are turned off for this proposal.', 403);
   const text = str(b.text, 2000);
   if (!text) return fail('Write a comment first.');
-  const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro'].includes(b.section)
+  const section = b.section === 'general' || p.sections.some((s) => s.id === b.section) || ['timeline', 'pricing', 'intro', 'work'].includes(b.section)
     ? b.section : 'general';
-  const c = { id: newId(), section, text, at: new Date().toISOString(), author: admin ? 'sender' : 'client', name: admin ? p.sender.name : p.client.name };
+  // A reply joins the thread of an existing comment in the same section (threads are one level deep).
+  const root = b.parent && p.comments.find((x) => x.id === b.parent && x.section === section);
+  const parent = root ? (root.parent || root.id) : undefined;
+  const c = { id: newId(), section, text, at: new Date().toISOString(), author: admin ? 'sender' : 'client', name: admin ? p.sender.name : p.client.name, ...(parent ? { parent } : {}) };
   p.comments.push(c);
   await save(p);
   const origin = new URL(req.url).origin;
@@ -185,7 +204,7 @@ async function comment(req, context) {
   return json({ ok: true, comment: c });
 }
 const sectionName = (p, id) =>
-  ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
+  ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', work: 'Selected work' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
 
 async function accept(req, context) {
   const b = await req.json().catch(() => ({}));
@@ -193,23 +212,26 @@ async function accept(req, context) {
   if (!p) return fail('Not found.', 404);
   if (p.status === 'accepted') return fail('This proposal has already been accepted.', 409);
   if (p.status === 'draft') return fail("This proposal hasn't been sent yet.", 409);
+  if (!settings(p).accept) return fail(`${p.sender.name} hasn't turned on accepting for this proposal.`, 403);
   if (p.validUntil && new Date(`${p.validUntil}T23:59:59Z`) < new Date()) return fail('This proposal has expired. Please contact Andrew for an updated one.', 409);
   const name = str(b.name, 120);
   if (!name || b.agree !== true) return fail('Type your name and confirm to accept.');
 
   const now = new Date().toISOString();
-  const { bytes, fields } = await buildSow({ proposal: p, acceptedAt: now });
-  const doc = await createSignDoc({
+  // With signature off, accepting is the agreement step: no MSA + SOW is created for e-signing.
+  const sign = settings(p).signature;
+  const { bytes, fields } = sign ? await buildSow({ proposal: p, acceptedAt: now }) : {};
+  const doc = sign && await createSignDoc({
     store: esignStore(), pdfBytes: bytes,
     title: `${p.title} - MSA + SOW`.slice(0, 200),
     signer: { name: p.client.name, email: p.client.email }, sender: p.sender,
     message: `This agreement comes from the proposal you accepted on ${fmtDate(now)}.`,
-    fields, event: { label: `Created from proposal ${p.id}, accepted by ${name} <${p.client.email}>`, ...who(req, context) },
+    fields, event: { label: `Created from the proposal "${p.title}", accepted by ${name} <${p.client.email}>`, ...who(req, context) },
   });
   p.status = 'accepted';
   p.acceptedAt = now;
   p.acceptedBy = name;
-  p.signDocId = doc.id;
+  if (doc) p.signDocId = doc.id;
   p.events.push({ at: now, kind: 'accepted', label: `Accepted by ${name}`, ...who(req, context) });
   await save(p);
 
@@ -219,8 +241,8 @@ async function accept(req, context) {
       to: `${p.sender.name} <${p.sender.email}>`, replyTo: p.client.email,
       subject: `${name} accepted "${p.title}"`,
       html: emailShell(`<p><strong>${esc(name)}</strong> (${esc(p.client.company || p.client.email)}) accepted <strong>${esc(p.title)}</strong>.</p>
-        <p>The MSA and SOW are ready. Add your signature and send it to ${esc(p.client.name.split(' ')[0])} to sign.</p>
-        ${button(`${origin}/sign/admin/`, 'Review and countersign')}`, origin),
+        ${doc ? `<p>The MSA and SOW are ready. Add your signature and send it to ${esc(p.client.name.split(' ')[0])} to sign.</p>
+        ${button(`${origin}/sign/admin/#doc/${doc.id}`, 'Review and countersign')}` : button(`${origin}/sign/admin/#proposal/${p.id}`, 'View the proposal')}`, origin),
     });
   } catch (e) { console.error('proposal accept email failed', e); }
   return json({ ok: true, acceptedAt: now });
@@ -252,36 +274,76 @@ async function send(req) {
   const p = await load(b.id);
   if (!p) return fail('Not found.', 404);
   if (p.status === 'accepted') return fail('Already accepted.', 409);
+  // Recipients: the client by default, plus anyone Andrew adds.
+  const to = [...new Set((Array.isArray(b.to) && b.to.length ? b.to : [p.client.email]).map((e) => str(e, 200).toLowerCase()))];
+  if (!to.length) return fail('Add at least one email address.');
+  if (to.length > 10) return fail('Send to 10 people or fewer at a time.');
+  const bad = to.find((e) => !EMAIL.test(e));
+  if (bad) return fail(`"${bad}" isn't a valid email address.`);
+  if (b.settings) {
+    const s = b.settings;
+    p.settings = { accept: s.accept !== false, comments: s.comments !== false, signature: s.accept !== false && s.signature !== false };
+  }
+  const opt = settings(p);
   const origin = new URL(req.url).origin;
   const total = p.pricing.items.reduce((n, i) => n + i.amount, 0);
-  await sendEmail({
-    to: `${p.client.name} <${p.client.email}>`, replyTo: p.sender.email,
-    subject: `Proposal: ${p.title}`,
-    html: emailShell(`<p>Hi ${esc(p.client.name.split(' ')[0])},</p>
-      <p>${esc(p.sender.name)} sent you a proposal: <strong>${esc(p.title)}</strong>${total ? ` (${esc(money(total, p.pricing.currency))})` : ''}.</p>
-      ${b.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(str(b.message, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
-      <p>You can comment on any section, and accept it when you're ready.</p>
-      ${button(link(origin, p) + '&src=email', 'View the proposal')}
-      <p style="color:#626669;font-size:13px">This link is private to you. Please don't forward it.</p>`, origin),
-  });
+  const can = [opt.comments && 'comment on any section', opt.accept && "accept it when you're ready"].filter(Boolean);
+  for (const email of to) {
+    const isClient = email === p.client.email.toLowerCase();
+    await sendEmail({
+      to: isClient ? `${p.client.name} <${p.client.email}>` : email, replyTo: p.sender.email,
+      subject: `Proposal: ${p.title}`,
+      html: emailShell(`<p>Hi ${isClient ? esc(p.client.name.split(' ')[0]) : 'there'},</p>
+        <p>${esc(p.sender.name)} sent ${isClient ? 'you' : `${esc(p.client.company || p.client.name)}`} a proposal: <strong>${esc(p.title)}</strong>${total ? ` (${esc(money(total, p.pricing.currency))})` : ''}.</p>
+        ${b.message ? `<p style="border-left:3px solid #e3e8eb;padding-left:12px;color:#626669">${esc(str(b.message, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
+        ${can.length ? `<p>You can ${can.join(', and ')}.</p>` : ''}
+        ${button(link(origin, p) + '&src=email', 'View the proposal')}
+        <p style="color:#626669;font-size:13px">This link is private. Please don't forward it.</p>`, origin),
+    });
+  }
   const now = new Date().toISOString();
   const resend = !!p.sentAt;
   p.status = 'sent';
   p.sentAt = now;
-  p.events.push({ at: now, kind: 'sent', label: `${resend ? 'Resent' : 'Sent'} to ${p.client.email}` });
+  p.recipients = to;
+  const off = [!opt.accept && 'accepting', !opt.comments && 'comments'].filter(Boolean);
+  p.events.push({ at: now, kind: 'sent', label: `${resend ? 'Resent' : 'Sent'} to ${to.join(', ')}`,
+    detail: off.length ? `${off.join(' and ')} turned off`.replace(/^./, (c) => c.toUpperCase()) : (opt.accept && !opt.signature ? 'Accepting without an e-signed agreement' : undefined) });
   await save(p);
-  return json({ ok: true });
+  return json({ ok: true, to });
 }
 
 async function list(req) {
   const st = store();
   const { blobs } = await st.list();
-  const all = await Promise.all(blobs.filter((b) => /^[a-f0-9]{18}\.json$/.test(b.key)).map((b) => st.get(b.key, { type: 'json' })));
+  const all = (await Promise.all(blobs.filter((b) => /^[a-f0-9]{18}\.json$/.test(b.key)).map((b) => st.get(b.key, { type: 'json' })))).filter(Boolean);
   const origin = new URL(req.url).origin;
-  return json(all.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => ({
+  // The latest few events per proposal feed the dashboard's activity column.
+  return json(await Promise.all(all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (p) => ({
     id: p.id, title: p.title, client: p.client, status: p.status, createdAt: p.createdAt, sentAt: p.sentAt,
     acceptedAt: p.acceptedAt, comments: p.comments.length, signDocId: p.signDocId, url: link(origin, p),
-  })));
+    activity: (await activity(p, true)).slice(0, 12).map(({ at, kind, label }) => ({ at, kind, label })),
+  }))));
+}
+
+// ---------- images for case studies ----------
+const IMG_TYPES = { 'image/webp': 1, 'image/png': 1, 'image/jpeg': 1, 'image/gif': 1, 'image/avif': 1 };
+async function uploadImage(req) {
+  const type = (req.headers.get('content-type') || '').split(';')[0].trim();
+  if (!IMG_TYPES[type]) return fail('Upload a WebP, PNG, JPEG, GIF or AVIF image.');
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength) return fail('That image is empty.');
+  if (buf.byteLength > 4.5 * 1024 * 1024) return fail('Images must be under 4.5 MB.');
+  const k = newId();
+  await store().set(`img/${k}`, buf, { metadata: { type } });
+  return json({ url: `/api/proposals/image?k=${k}` });
+}
+async function image(q) {
+  const k = q.get('k') || '';
+  if (!/^[a-f0-9]{18}$/.test(k)) return fail('Not found.', 404);
+  const r = await store().getWithMetadata(`img/${k}`, { type: 'arrayBuffer' });
+  if (!r) return fail('Not found.', 404);
+  return new Response(r.data, { headers: { 'Content-Type': r.metadata?.type || 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' } });
 }
 
 /** Everything about one proposal, for the dashboard's detail and edit screens. */
@@ -293,7 +355,7 @@ async function getOne(req, q) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
   }
-  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc });
+  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
 }
 
 async function remove(req) {
@@ -317,6 +379,7 @@ export default async (req, context) => {
   const q = url.searchParams;
   try {
     if (req.method === 'GET' && route === 'view') return await view(req, context, q);
+    if (req.method === 'GET' && route === 'image') return await image(q);
     if (req.method === 'POST' && route === 'comment') return await comment(req, context);
     if (req.method === 'POST' && route === 'accept') return await accept(req, context);
 
@@ -327,6 +390,7 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'save') return await upsert(req, context);
     if (req.method === 'POST' && route === 'send') return await send(req);
     if (req.method === 'POST' && route === 'delete') return await remove(req);
+    if (req.method === 'POST' && route === 'upload') return await uploadImage(req);
     if (req.method === 'GET' && route === 'agreement') return await previewAgreement(url.searchParams);
     return fail('Not found.', 404);
   } catch (e) {

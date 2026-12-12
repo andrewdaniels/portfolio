@@ -145,6 +145,11 @@ export { dataUrlToBytes, PDFDocument };
 /** Sends an email through Resend's REST API. */
 export async function sendEmail({ to, subject, html, attachments, replyTo }) {
   const key = env('RESEND_API_KEY');
+  if (!key && process.env.NETLIFY_DEV === 'true') {
+    // Local `netlify dev` without a Resend key: print the email instead of sending it.
+    console.log(`\n[dev email] to: ${[].concat(to).join(', ')}\n[dev email] subject: ${subject}\n`);
+    return { id: 'dev' };
+  }
   if (!key) throw new Error('RESEND_API_KEY is not set.');
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
