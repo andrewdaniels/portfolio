@@ -22,6 +22,7 @@
   <main id="app"><p class="loading">Loading proposal…</p></main>
 
 <script type="module">
+import { signatureWriter, fontsReady } from '/sign/sig-writer.js';
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -438,12 +439,23 @@ function successView(p, total, cur) {
        ['We kick off', "Once it's signed, we'll schedule a kickoff and get started."]]
     : [[`${p.sender.name} will be in touch`, 'About next steps and when to start.']];
   const back = () => { window.scrollTo(0, 0); render(p.previewOf || p); };
+  // Both names, written out in a script hand: Andrew's first, then the client's.
+  const writers = [];
+  const sigCol = (role, name, style, when) => {
+    const w = signatureWriter({ kind: 'type', text: name, style }, { max: 1200 });
+    w.el.setAttribute('aria-label', name);
+    writers.push(w);
+    return h('div', { class: 'sig-col' }, h('span', { class: 'sig-role' }, role), h('div', { class: 'sig-ink' }, w.el),
+      h('strong', {}, name), h('span', { class: 'sig-date' }, when));
+  };
   const view = h('div', { class: 'success' + (reduceMotion ? ' still' : '') },
     h('article', { class: 'paper' }, seal,
       h('p', { class: 'eyebrow ok' }, 'Proposal accepted'),
       h('h1', { class: 'paper-title' }, p.title),
       h('p', { class: 'parties' }, 'Between ', h('strong', {}, 'Andrew Daniels Design'), ' and ', h('strong', {}, p.client.company || p.client.name)),
       total ? h('p', { class: 'paper-total' }, money(total, cur)) : null,
+      h('div', { class: 'sig-grid' }, sigCol('Designer', p.sender.name, 'vibes', `Sent ${longDate(p.sentAt || p.createdAt)}`),
+        sigCol('Client', p.acceptedBy, 'allura', `Accepted ${longDate(p.acceptedAt)}`)),
       h('ol', { class: 'next-steps' }, steps.map(([t, d], i) => h('li', { style: `--i:${i}` }, h('span', { class: 'n' }, String(i + 1)), h('div', {}, h('strong', {}, t), h('p', {}, d))))),
       h('p', { class: 'paper-foot' }, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}`)),
     h('div', { class: 'success-actions' },
@@ -453,6 +465,11 @@ function successView(p, total, cur) {
   $('#jumpAccept').hidden = true;
   window.scrollTo(0, 0);
   app.replaceChildren(view);
+  fontsReady.then(() => {
+    if (reduceMotion) return writers.forEach((w) => w.show());
+    let t = 900;
+    writers.forEach((w) => { w.play(t); t += w.duration + 150; });
+  });
   if (!reduceMotion) setTimeout(() => confetti(seal, view), 620);
 }
 function confetti(from, layer) {

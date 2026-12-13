@@ -1,3 +1,7 @@
+@font-face{font-family:'Sig Great Vibes';src:url('/sign/fonts/great-vibes.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Mrs Saint Delafield';src:url('/sign/fonts/mrs-saint-delafield.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Allura';src:url('/sign/fonts/allura.woff2') format('woff2');font-display:block}
+@font-face{font-family:'Sig Dancing Script';src:url('/sign/fonts/dancing-script.woff2') format('woff2');font-display:block}
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-400.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-500.woff2') format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:'Satoshi';src:url('/fonts/satoshi-700.woff2') format('woff2');font-weight:700;font-display:swap}
@@ -308,16 +312,24 @@ html.mini .doc { border: 0; border-radius: 0; }
 .parties { color: var(--soft); font-size: 15px; margin: 0 0 6px; }
 .parties strong { color: var(--ink); font-weight: 500; }
 .paper-total { font-size: 15px; font-weight: 600; margin: 0 0 22px; }
+.paper .sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; text-align: left; margin: 26px 0 6px; animation-delay: .83s; }
+.sig-col { display: grid; gap: 2px; min-width: 0; align-content: start; }
+.sig-role { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.sig-ink { height: 64px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--ink); margin-bottom: 8px; padding-bottom: 4px; }
+.sig-svg { display: block; height: 52px; width: auto; max-width: 100%; color: var(--ink); overflow: visible; }
+.sig-col strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.sig-date { font-size: 13px; color: var(--soft); }
 .next-steps { list-style: none; margin: 18px 0 0; padding: 0; text-align: left; display: grid; gap: 14px; }
-.next-steps li { display: flex; gap: 12px; animation: rise .5s ease-out both; animation-delay: calc(1s + var(--i) * .12s); }
+.next-steps li { display: flex; gap: 12px; animation: rise .5s ease-out both; animation-delay: calc(2.6s + var(--i) * .12s); }
+.next-steps { padding-top: 18px !important; border-top: 1px solid var(--line); margin-top: 22px !important; }
 .next-steps .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); font-size: 12px; font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
 .next-steps strong { display: block; font-size: 15px; font-weight: 600; }
 .next-steps p { margin: 2px 0 0; color: var(--soft); font-size: 14px; line-height: 1.5; }
 .paper-foot { margin: 24px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--faint); }
 .paper > :not(.seal):not(.next-steps) { animation: rise .5s ease-out both; }
 .paper > .eyebrow { animation-delay: .55s; } .paper > .paper-title { animation-delay: .62s; } .paper > .parties { animation-delay: .69s; }
-.paper > .paper-total { animation-delay: .76s; } .paper > .paper-foot { animation-delay: 1.4s; }
-.success-actions { text-align: center; margin-top: 24px; display: grid; justify-items: center; gap: 12px; animation: rise .5s ease-out 1.5s both; }
+.paper > .paper-total { animation-delay: .76s; } .paper > .paper-foot { animation-delay: 3s; }
+.success-actions { text-align: center; margin-top: 24px; display: grid; justify-items: center; gap: 12px; animation: rise .5s ease-out 3s both; }
 .success .preview-note { margin: 0; max-width: 380px; font-size: 13px; color: var(--soft); }
 .confetti { position: absolute; pointer-events: none; z-index: 3; will-change: transform, opacity; }
 @keyframes paper-in { from { opacity: 0; transform: translateY(28px) scale(.97); } }
