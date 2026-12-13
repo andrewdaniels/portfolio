@@ -15,6 +15,7 @@
   <header class="top">
     <a class="brand" id="brand" href="/"><img class="avatar" src="/sign/icon-256.png" alt=""><span class="brand-name">Andrew Daniels Design</span></a>
     <span class="spacer"></span>
+    <label class="viewas" id="viewAs" hidden><span>View as</span><select aria-label="View as"></select></label>
     <a class="btn ghost sm" id="jumpAccept" href="#accept" hidden>Accept proposal</a>
     <span class="theme-slot"></span>
   </header>
@@ -45,6 +46,9 @@ if (embed && q.get('mini') === '1') document.documentElement.classList.add('mini
 addEventListener('storage', (e) => { if (e.key === 'theme' && (e.newValue === 'light' || e.newValue === 'dark')) document.documentElement.dataset.theme = e.newValue; });
 let pw = sessionStorage.getItem('esign-pw') || '';
 // The logo takes Andrew back to his dashboard, and clients to the portfolio.
+// Andrew can preview the page as the client sees it. Nothing he does in that view is posted.
+let asClient = false;
+const owner = () => admin && !asClient;
 if (admin) { $('#brand').href = `/sign/admin/#proposal/${P}`; $('#brand').title = 'Back to dashboard'; }
 
 const longDate = (s) => new Date(s.length === 10 ? s + 'T12:00:00Z' : s).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -81,6 +85,16 @@ async function main() {
   const p = await res.json().catch(() => ({}));
   if (!res.ok) return error(p.error || 'Something went wrong.');
   document.title = `${p.title} · Andrew Daniels Design`;
+  if (admin && !embed) {
+    const sel = $('#viewAs select');
+    sel.replaceChildren(h('option', { value: 'me' }, 'Myself (sender)'), h('option', { value: 'client' }, `Client (${p.client.name})`));
+    sel.onchange = () => {
+      asClient = sel.value === 'client';
+      if (openSection) closeComments();
+      render(p);
+    };
+    $('#viewAs').hidden = false;
+  }
   render(p);
 }
 
@@ -89,8 +103,8 @@ function render(p) {
   const total = (p.pricing?.items || []).reduce((n, i) => n + (Number(i.amount) || 0), 0);
   const accepted = p.status === 'accepted';
   const opt = p.settings || { accept: true, comments: true, signature: true };
-  $('#jumpAccept').hidden = accepted || admin || !opt.accept;
-  canComment = (admin || opt.comments) && !document.documentElement.classList.contains('mini');
+  $('#jumpAccept').hidden = accepted || owner() || !opt.accept;
+  canComment = (owner() || opt.comments) && !document.documentElement.classList.contains('mini');
 
   partName = (id) => ({ intro: 'Overview', timeline: 'Timeline', pricing: 'Investment', work: 'Selected work' })[id] || p.sections.find((s) => s.id === id)?.heading || 'the proposal';
   // Sections in reading order, each with its own comment thread.
@@ -123,7 +137,7 @@ function render(p) {
   drawActivity(p);
   panelEl = h('section', { class: 'c-panel', 'aria-label': 'Comments', hidden: true });
   scrimEl = h('div', { class: 'c-scrim', hidden: true, onclick: () => closeComments() });
-  app.replaceChildren(h('div', { class: admin ? 'layout owner' : 'layout' },
+  app.replaceChildren(h('div', { class: owner() ? 'layout owner' : asClient ? 'layout as-client' : 'layout' },
     h('article', { class: 'doc' }, cover, ...body, acceptBlock(p, total, cur)),
     h('aside', { class: 'side' }, activityEl, panelEl)), scrimEl);
   window.__p = p;
@@ -188,15 +202,19 @@ const ago = (s) => {
   if (m < 60 * 24 * 7) return `${Math.round(m / 1440)}d ago`;
   return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
+// What the client's own activity list shows: no views or drafts, and sends without the addresses.
+const CLIENT_KINDS = ['sent', 'edited', 'comment', 'accepted', 'agreement', 'signed'];
+const clientActivity = (p) => (p.activity || []).filter((i) => CLIENT_KINDS.includes(i.kind))
+  .map((i) => (i.kind === 'sent' ? { ...i, label: `${p.sender.name} sent the proposal`, detail: undefined } : i));
 function drawActivity(p) {
-  const items = p.activity || [];
+  const items = asClient ? clientActivity(p) : p.activity || [];
   const cap = matchMedia('(max-width: 1239px)').matches ? 3 : 5;
   const shown = showAll ? items : items.slice(0, cap);
   const views = items.filter((i) => i.kind === 'viewed');
   activityEl.replaceChildren(...[
-    h('div', { class: 'act-head' }, h('h2', {}, 'Activity'), admin ? h('span', { class: 'act-badge' }, 'Only you see views') : null),
-    admin && views.length ? h('p', { class: 'act-sum' }, `Viewed ${views.length} time${views.length > 1 ? 's' : ''}`, h('span', {}, ` · last ${ago(views[0].at).replace('Just now', 'just now')}`)) : null,
-    admin && !views.length && p.status !== 'draft' ? h('p', { class: 'act-sum' }, 'Not viewed yet') : null,
+    h('div', { class: 'act-head' }, h('h2', {}, 'Activity'), owner() ? h('span', { class: 'act-badge' }, 'Only you see views') : null),
+    owner() && views.length ? h('p', { class: 'act-sum' }, `Viewed ${views.length} time${views.length > 1 ? 's' : ''}`, h('span', {}, ` · last ${ago(views[0].at).replace('Just now', 'just now')}`)) : null,
+    owner() && !views.length && p.status !== 'draft' ? h('p', { class: 'act-sum' }, 'Not viewed yet') : null,
     items.length ? h('ol', { class: 'act-list' }, shown.map((i) => h('li', { class: `act-item k-${i.kind}` },
       h('span', { class: 'act-dot' }),
       h('div', { class: 'act-body' },
@@ -280,11 +298,12 @@ function openComments(p, sectionId, focus) {
   const mine = p.comments.filter((c) => c.section === sectionId);
   const threads = mine.filter((c) => !c.parent || !mine.some((r) => r.id === c.parent))
     .map((root) => ({ root, replies: mine.filter((c) => c.parent === root.id) }));
-  const other = admin ? p.client.name : p.sender.name;
+  const other = owner() ? p.client.name : p.sender.name;
 
   // Posting: a new thread from the composer at the bottom, or a reply inside a thread.
   const send = async (text, parent, btn, err) => {
     if (!text) return false;
+    if (asClient) { err.textContent = "You're previewing as the client, so this won't post. Switch to Myself to comment."; return false; }
     btn.disabled = true;
     const res = await fetch('/api/proposals/comment', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin && pw ? { Authorization: `Bearer ${pw}` } : {}) },
@@ -368,7 +387,7 @@ function acceptBlock(p, total, cur) {
     h('div', { class: 'accept-check' }, '✓'),
     h('h2', {}, 'Proposal accepted'),
     h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.settings?.signature === false ? `${p.sender.name} will be in touch about next steps.` : `${p.sender.name} will send the MSA and Statement of Work for signature shortly.`}`));
-  if (admin) return h('section', { class: 'accept', id: 'accept' }, h('p', { class: 'soft' }, `You're viewing as ${p.sender.name}. Status: ${p.status}.`));
+  if (owner()) return h('section', { class: 'accept', id: 'accept' }, h('p', { class: 'soft' }, `You're viewing as ${p.sender.name}. Status: ${p.status}.`));
   if (p.settings?.accept === false) return h('section', { class: 'accept', id: 'accept' },
     h('h2', {}, 'Questions?'),
     h('p', { class: 'soft' }, `Reply to ${p.sender.name}'s email${p.settings?.comments === false ? '' : ', or leave a comment on any section'}.`));
@@ -378,6 +397,7 @@ function acceptBlock(p, total, cur) {
   const agree = h('input', { type: 'checkbox', onchange: () => (btn.disabled = !agree.checked) });
   const msg = h('p', { class: 'c-err' });
   const btn = h('button', { class: 'btn lg', type: 'button', disabled: true, onclick: async () => {
+    if (asClient) { msg.textContent = `Preview only. This is where ${p.client.name.split(' ')[0]} accepts.`; return; }
     btn.disabled = true; btn.textContent = 'Accepting…'; msg.textContent = '';
     const res = await fetch('/api/proposals/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ p: P, t: T, name: name.value.trim(), agree: agree.checked }) });

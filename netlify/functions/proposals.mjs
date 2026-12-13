@@ -61,6 +61,7 @@ function clean(d) {
   const p = {
     title: str(d.title, 160),
     subtitle: str(d.subtitle, 300),
+    templateId: str(d.templateId, 40).replace(/[^\w-]/g, ''),
     client,
     intro: str(d.intro, 4000),
     sections: (Array.isArray(d.sections) ? d.sections : []).slice(0, 30)
@@ -89,6 +90,37 @@ function clean(d) {
   if (!isEmail(client.email)) throw new Error("Add the client's email.");
   return p;
 }
+/**
+ * Proposal templates Andrew edits in the dashboard. Stored as one list; until he saves one,
+ * the dashboard uses the defaults in public/sign/admin/templates.js.
+ */
+function cleanTemplate(t, i) {
+  const base = clean({ ...t, client: { name: 'x', email: 'x@example.com' }, title: t.title || t.name || 'x',
+    pricing: { items: t.items, terms: t.terms }, agreement: { outOfScope: t.outOfScope } });
+  const name = str(t.name, 80) || base.title;
+  return {
+    id: str(t.id, 40).replace(/[^\w-]/g, '') || `t${Date.now().toString(36)}${i}`,
+    name, blurb: str(t.blurb, 200),
+    title: str(t.title, 160), subtitle: base.subtitle, intro: base.intro,
+    sections: base.sections.map(({ heading, body }) => ({ heading, body })),
+    timeline: base.timeline,
+    items: base.pricing.items.map(({ item, detail, amount }) => (amount ? { item, detail, amount } : { item, detail })),
+    terms: base.pricing.terms, outOfScope: base.agreement.outOfScope, caseStudies: base.caseStudies,
+    updatedAt: str(t.updatedAt, 40),
+  };
+}
+async function getTemplates() {
+  return json({ templates: (await store().get('templates.json', { type: 'json' }))?.templates || null });
+}
+async function saveTemplates(req) {
+  const body = await req.json().catch(() => ({}));
+  if (!Array.isArray(body.templates) || body.templates.length > 40) return fail('Send the list of templates.');
+  const templates = body.templates.map(cleanTemplate);
+  if (new Set(templates.map((t) => t.id)).size !== templates.length) return fail('Two templates share an id.');
+  await store().setJSON('templates.json', { templates, savedAt: new Date().toISOString() });
+  return json({ templates });
+}
+
 /** Plain-language summary of what changed between two versions of a proposal. */
 function diff(a, b) {
   const out = [], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -355,7 +387,7 @@ async function getOne(req, q) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
   }
-  return json({ ...publicView(p), url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
+  return json({ ...publicView(p), templateId: p.templateId || '', url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
 }
 
 async function remove(req) {
@@ -391,6 +423,8 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'send') return await send(req);
     if (req.method === 'POST' && route === 'delete') return await remove(req);
     if (req.method === 'POST' && route === 'upload') return await uploadImage(req);
+    if (req.method === 'GET' && route === 'templates') return await getTemplates();
+    if (req.method === 'POST' && route === 'templates') return await saveTemplates(req);
     if (req.method === 'GET' && route === 'agreement') return await previewAgreement(url.searchParams);
     return fail('Not found.', 404);
   } catch (e) {
