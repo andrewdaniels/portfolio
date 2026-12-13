@@ -343,7 +343,7 @@ function openComments(p, sectionId, focus) {
   };
   const one = (c, reply) => h('div', { class: `comment ${c.author}${reply ? ' reply' : ''}` },
     h('div', { class: 'c-head' }, h('span', { class: 'c-avatar' }, initials(c.name)),
-      h('strong', {}, c.name), h('span', { class: 'c-time' }, shortTime(c.at))),
+      h('strong', {}, c.name), h('time', { class: 'c-time', datetime: c.at, title: shortTime(c.at) }, ago(c.at))),
     h('p', {}, c.text));
 
   const list = h('div', { class: 'threads' }, threads.map(({ root, replies }) => {
