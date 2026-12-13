@@ -91,7 +91,7 @@ async function main() {
     sel.onchange = () => {
       asClient = sel.value === 'client';
       if (openSection) closeComments();
-      render(p);
+      render(p); // the original, so an accept preview is cleared too
     };
     $('#viewAs').hidden = false;
   }
@@ -386,7 +386,9 @@ function acceptBlock(p, total, cur) {
   if (p.status === 'accepted') return h('section', { class: 'accept done', id: 'accept' },
     h('div', { class: 'accept-check' }, '✓'),
     h('h2', {}, 'Proposal accepted'),
-    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.settings?.signature === false ? `${p.sender.name} will be in touch about next steps.` : `${p.sender.name} will send the MSA and Statement of Work for signature shortly.`}`));
+    h('p', {}, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}. ${p.settings?.signature === false ? `${p.sender.name} will be in touch about next steps.` : `${p.sender.name} will send the MSA and Statement of Work for signature shortly.`}`),
+    p.previewOf ? h('div', { class: 'preview-note' }, h('span', {}, 'Preview only. Nothing was accepted or sent.'),
+      h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { render(p.previewOf); $('#accept').scrollIntoView({ block: 'center' }); } }, 'Reset preview')) : null);
   if (owner()) return h('section', { class: 'accept', id: 'accept' }, h('p', { class: 'soft' }, `You're viewing as ${p.sender.name}. Status: ${p.status}.`));
   if (p.settings?.accept === false) return h('section', { class: 'accept', id: 'accept' },
     h('h2', {}, 'Questions?'),
@@ -397,7 +399,13 @@ function acceptBlock(p, total, cur) {
   const agree = h('input', { type: 'checkbox', onchange: () => (btn.disabled = !agree.checked) });
   const msg = h('p', { class: 'c-err' });
   const btn = h('button', { class: 'btn lg', type: 'button', disabled: true, onclick: async () => {
-    if (asClient) { msg.textContent = `Preview only. This is where ${p.client.name.split(' ')[0]} accepts.`; return; }
+    if (asClient) {
+      // Show what the client sees after accepting, without accepting anything.
+      render({ ...p, status: 'accepted', acceptedAt: new Date().toISOString(), acceptedBy: name.value.trim() || p.client.name, previewOf: p,
+        activity: [{ at: new Date().toISOString(), kind: 'accepted', label: `Accepted by ${name.value.trim() || p.client.name}` }, ...clientActivity(p)] });
+      $('#accept').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     btn.disabled = true; btn.textContent = 'Accepting…'; msg.textContent = '';
     const res = await fetch('/api/proposals/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ p: P, t: T, name: name.value.trim(), agree: agree.checked }) });
