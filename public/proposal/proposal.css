@@ -291,4 +291,40 @@ html.mini .doc { border: 0; border-radius: 0; }
 .c-reply-form .c-field { border-radius: 10px; }
 @media (max-width: 1239px) { .threads { margin-right: -18px; padding-right: 18px; } }
 
-.preview-note { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 18px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--line); font-size: 14px; color: var(--soft); }
+.accept .preview-note { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 18px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--line); font-size: 14px; color: var(--soft); }
+
+/* Accepted: success card (matches the signing page's confirmation) */
+.success { position: relative; max-width: 560px; margin: 0 auto; padding: 64px 16px 48px; }
+.paper { position: relative; background: var(--bg); border-radius: 12px; padding: 56px 40px 26px; text-align: center; border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16,20,22,.06), 0 12px 32px -10px rgba(16,20,22,.18), 0 32px 64px -32px rgba(16,20,22,.2);
+  animation: paper-in .7s cubic-bezier(.2,.8,.2,1) both; }
+.seal { position: absolute; top: 0; left: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  background: var(--ok); color: #fff; display: grid; place-items: center; z-index: 2;
+  box-shadow: 0 0 0 6px var(--page), 0 8px 20px -6px rgba(36,150,137,.55); animation: seal-in .75s cubic-bezier(.3,1.5,.5,1) .3s both; }
+.seal svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.seal path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .4s ease-out .75s forwards; }
+.paper .eyebrow.ok { color: var(--ok); }
+.paper-title { font-size: 26px; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; text-wrap: balance; }
+.parties { color: var(--soft); font-size: 15px; margin: 0 0 6px; }
+.parties strong { color: var(--ink); font-weight: 500; }
+.paper-total { font-size: 15px; font-weight: 600; margin: 0 0 22px; }
+.next-steps { list-style: none; margin: 18px 0 0; padding: 0; text-align: left; display: grid; gap: 14px; }
+.next-steps li { display: flex; gap: 12px; animation: rise .5s ease-out both; animation-delay: calc(1s + var(--i) * .12s); }
+.next-steps .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); font-size: 12px; font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
+.next-steps strong { display: block; font-size: 15px; font-weight: 600; }
+.next-steps p { margin: 2px 0 0; color: var(--soft); font-size: 14px; line-height: 1.5; }
+.paper-foot { margin: 24px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--faint); }
+.paper > :not(.seal):not(.next-steps) { animation: rise .5s ease-out both; }
+.paper > .eyebrow { animation-delay: .55s; } .paper > .paper-title { animation-delay: .62s; } .paper > .parties { animation-delay: .69s; }
+.paper > .paper-total { animation-delay: .76s; } .paper > .paper-foot { animation-delay: 1.4s; }
+.success-actions { text-align: center; margin-top: 24px; display: grid; justify-items: center; gap: 12px; animation: rise .5s ease-out 1.5s both; }
+.success .preview-note { margin: 0; max-width: 380px; font-size: 13px; color: var(--soft); }
+.confetti { position: absolute; pointer-events: none; z-index: 3; will-change: transform, opacity; }
+@keyframes paper-in { from { opacity: 0; transform: translateY(28px) scale(.97); } }
+@keyframes seal-in { 0% { transform: scale(0) rotate(-140deg); } 70% { transform: scale(1.12) rotate(12deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.success.still *, .success.still *::before { animation: none !important; }
+.success.still .seal path { stroke-dashoffset: 0; }
+@media (max-width: 760px) { .success { padding: 52px 4px 32px; } .paper { padding: 52px 22px 22px; } }
+html:has(.success) { overflow-x: clip; }

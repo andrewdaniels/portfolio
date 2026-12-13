@@ -401,9 +401,9 @@ function acceptBlock(p, total, cur) {
   const btn = h('button', { class: 'btn lg', type: 'button', disabled: true, onclick: async () => {
     if (asClient) {
       // Show what the client sees after accepting, without accepting anything.
-      render({ ...p, status: 'accepted', acceptedAt: new Date().toISOString(), acceptedBy: name.value.trim() || p.client.name, previewOf: p,
-        activity: [{ at: new Date().toISOString(), kind: 'accepted', label: `Accepted by ${name.value.trim() || p.client.name}` }, ...clientActivity(p)] });
-      $('#accept').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const by = name.value.trim() || p.client.name, at = new Date().toISOString();
+      successView({ ...p, status: 'accepted', acceptedAt: at, acceptedBy: by, previewOf: p,
+        activity: [{ at, kind: 'accepted', label: `Accepted by ${by}` }, ...clientActivity(p)] }, total, cur);
       return;
     }
     btn.disabled = true; btn.textContent = 'Accepting…'; msg.textContent = '';
@@ -413,8 +413,7 @@ function acceptBlock(p, total, cur) {
     if (!res.ok) { msg.textContent = out.error || 'Something went wrong.'; btn.disabled = false; btn.textContent = 'Accept proposal'; return; }
     Object.assign(p, { status: 'accepted', acceptedAt: out.acceptedAt, acceptedBy: name.value.trim() });
     p.activity = [{ at: out.acceptedAt, kind: 'accepted', label: `Accepted by ${p.acceptedBy}` }, ...(p.activity || [])];
-    render(p);
-    $('#accept').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    successView(p, total, cur);
   } }, 'Accept proposal');
   return h('section', { class: 'accept', id: 'accept' },
     h('h2', {}, 'Ready to start?'),
@@ -424,6 +423,56 @@ function acceptBlock(p, total, cur) {
     h('label', { class: 'f' }, 'Your full name', name),
     h('label', { class: 'check' }, agree, h('span', {}, `I accept this proposal on behalf of ${p.client.company || p.client.name}.`)),
     btn, msg);
+}
+
+// ---- Accepted: a success card with a check that draws in and a little confetti ----
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function successView(p, total, cur) {
+  const sign = p.settings?.signature !== false;
+  const first = p.client.name.split(' ')[0];
+  const seal = h('div', { class: 'seal' });
+  seal.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
+  const steps = sign
+    ? [[`${p.sender.name} prepares your agreement`, 'A Master Services Agreement and a Statement of Work based on this proposal.'],
+       ['You review and sign', "You'll get an email with a link to sign online. Nothing is binding until both are signed."],
+       ['We kick off', "Once it's signed, we'll schedule a kickoff and get started."]]
+    : [[`${p.sender.name} will be in touch`, 'About next steps and when to start.']];
+  const back = () => { window.scrollTo(0, 0); render(p.previewOf || p); };
+  const view = h('div', { class: 'success' + (reduceMotion ? ' still' : '') },
+    h('article', { class: 'paper' }, seal,
+      h('p', { class: 'eyebrow ok' }, 'Proposal accepted'),
+      h('h1', { class: 'paper-title' }, p.title),
+      h('p', { class: 'parties' }, 'Between ', h('strong', {}, 'Andrew Daniels Design'), ' and ', h('strong', {}, p.client.company || p.client.name)),
+      total ? h('p', { class: 'paper-total' }, money(total, cur)) : null,
+      h('ol', { class: 'next-steps' }, steps.map(([t, d], i) => h('li', { style: `--i:${i}` }, h('span', { class: 'n' }, String(i + 1)), h('div', {}, h('strong', {}, t), h('p', {}, d))))),
+      h('p', { class: 'paper-foot' }, `Accepted by ${p.acceptedBy} on ${longDate(p.acceptedAt)}`)),
+    h('div', { class: 'success-actions' },
+      h('button', { class: 'btn ghost', type: 'button', onclick: back }, 'View proposal'),
+      p.previewOf ? h('p', { class: 'preview-note' }, `Preview only. Nothing was accepted or sent. This is what ${first} sees after accepting.`) : null));
+  if (openSection) closeComments();
+  $('#jumpAccept').hidden = true;
+  window.scrollTo(0, 0);
+  app.replaceChildren(view);
+  if (!reduceMotion) setTimeout(() => confetti(seal, view), 620);
+}
+function confetti(from, layer) {
+  const colors = ['#101416', '#d45509', '#2563eb', '#249689', '#f2b705', '#e3e8ec'];
+  const box = layer.getBoundingClientRect(), o = from.getBoundingClientRect();
+  const x0 = o.left - box.left + o.width / 2, y0 = o.top - box.top + o.height / 2;
+  for (let i = 0; i < 42; i++) {
+    const bit = h('i', { class: 'confetti' });
+    const w = 5 + Math.random() * 5;
+    Object.assign(bit.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: (Math.random() < .5 ? w : w * 0.45) + 'px',
+      background: colors[i % colors.length], borderRadius: Math.random() < .35 ? '50%' : '2px' });
+    layer.append(bit);
+    const a = (-90 + (Math.random() - .5) * 200) * Math.PI / 180, dist = 70 + Math.random() * 120;
+    const dx = Math.cos(a) * dist, dy = Math.sin(a) * dist, spin = (Math.random() - .5) * 720;
+    bit.animate([
+      { transform: 'translate(-50%,-50%) rotate(0) scale(.6)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: .45 },
+      { transform: `translate(calc(-50% + ${dx * 1.25}px), calc(-50% + ${dy + 140}px)) rotate(${spin}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' }).finished.then(() => bit.remove());
+  }
 }
 
 main().catch((e) => error(e.message));
