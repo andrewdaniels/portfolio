@@ -213,6 +213,8 @@ th { font-size: 12px; color: var(--faint); font-weight: 500; }
 .sig-ink img { max-height: 56px; max-width: 100%; object-fit: contain; object-position: left bottom; }
 .sig-typed { font: italic 30px "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", cursive; white-space: nowrap; }
 .sig-ink > * { clip-path: inset(0 100% 0 0); animation: write 1s cubic-bezier(.5,0,.3,1) forwards; }
+.sig-ink.live > * { clip-path: none; animation: none; }
+.sig-svg { display: block; height: 56px; width: auto; max-width: 100%; color: var(--ink); overflow: visible; }
 .sig-col:first-child .sig-ink > * { animation-delay: .95s; }
 .sig-col:last-child .sig-ink > * { animation-delay: 1.35s; }
 .sig-col strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }

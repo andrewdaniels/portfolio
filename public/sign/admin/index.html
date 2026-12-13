@@ -278,7 +278,7 @@ function countersign(doc) {
     if (emailNow.checked && !confirm(`Email the signing link to ${doc.signer.email} now?`)) return;
     btn.disabled = true; btn.textContent = 'Signing…';
     try {
-      const out = await api('countersign', { method: 'POST', body: JSON.stringify({ id: doc.id, signature, emailSigner: emailNow.checked }) });
+      const out = await api('countersign', { method: 'POST', body: JSON.stringify({ id: doc.id, signature, signatureVec: pad.toVector(), emailSigner: emailNow.checked }) });
       const link = signLink(doc);
       status.replaceChildren(h('div', { class: 'msg ok' }, out.emailed ? `Signed and emailed to ${doc.signer.email}.` : 'Signed. Not emailed yet.',
         h('div', { class: 'linkbox' }, h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn sm', type: 'button', onclick: (e) => copy(link, e.target) }, 'Copy')),
@@ -420,7 +420,7 @@ function editor() {
     if (emailNow.checked && !confirm(`Email the signing link to ${sEmail.value} now?`)) return;
     const data = {
       title: title.value, signer: { name: sName.value, email: sEmail.value }, message: message.value,
-      emailSigner: emailNow.checked, senderSignature,
+      emailSigner: emailNow.checked, senderSignature, senderSignatureVec: senderSignature ? pad.toVector() : undefined,
       fields: fields.map(({ page, x, y, w, h, type, role, label, value }) => ({ page, x, y, w, h, type, role, label, value })),
     };
     const body = new FormData();
