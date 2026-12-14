@@ -35,18 +35,12 @@ export async function renderPdf(data, container) {
   return pages;
 }
 
-/** Typed signature styles. The fonts are self-hosted in /sign/fonts (see esign.css). */
-export const SIG_STYLES = [
-  { id: 'vibes', family: 'Sig Great Vibes', size: 1 },
-  { id: 'delafield', family: 'Sig Mrs Saint Delafield', size: 1.1 },
-  { id: 'allura', family: 'Sig Allura', size: 1.05 },
-  { id: 'dancing', family: 'Sig Dancing Script', size: 0.95 },
-];
-export const fontsReady = Promise.all(SIG_STYLES.map((st) => document.fonts.load(`64px "${st.family}"`).catch(() => null)));
+export { SIG_STYLES, fontsReady, signatureWriter } from '/sign/sig-writer.js';
+import { SIG_STYLES } from '/sign/sig-writer.js';
 
 /**
  * Signature pad: pick a typed style or draw one.
- * Returns { el, toPng(), isEmpty(), setName(name) }.
+ * Returns { el, toPng(), toVector(), isEmpty(), setName(name) }.
  */
 export function signaturePad({ typedName = '' } = {}) {
   let mode = 'type', drawn = false, name = typedName, style = SIG_STYLES[0];
@@ -74,7 +68,8 @@ export function signaturePad({ typedName = '' } = {}) {
     style = st;
     options.forEach((b, i) => { b.classList.toggle('on', SIG_STYLES[i] === st); b.setAttribute('aria-checked', String(SIG_STYLES[i] === st)); });
   }
-  function clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); drawn = false; hint.hidden = false; }
+  let strokes = [], t0 = 0; // the drawn strokes as [x, y, ms] points, so the signature can be replayed
+  function clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); drawn = false; hint.hidden = false; strokes = []; }
   function setMode(m) {
     mode = m;
     tabs.children[0].classList.toggle('on', m === 'type');
@@ -87,15 +82,25 @@ export function signaturePad({ typedName = '' } = {}) {
     const r = canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
   };
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); last = pos(e); hint.hidden = true; });
+  const stamp = (p) => [Math.round(p[0]), Math.round(p[1]), Math.round(performance.now() - t0)];
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId); last = pos(e); hint.hidden = true;
+    if (!strokes.length) t0 = performance.now();
+    strokes.push([stamp(last)]);
+  });
   canvas.addEventListener('pointermove', (e) => {
     if (!last) return;
     const p = pos(e);
+    const cur = strokes[strokes.length - 1], prev = cur[cur.length - 1];
+    if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) >= 2) cur.push(stamp(p));
     ctx.strokeStyle = '#101416'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
     last = p; drawn = true;
   });
-  ['pointerup', 'pointercancel'].forEach((t) => canvas.addEventListener(t, () => (last = null)));
+  ['pointerup', 'pointercancel'].forEach((t) => canvas.addEventListener(t, () => {
+    if (last && strokes[strokes.length - 1].length < 2) strokes.pop(); // a tap leaves no ink on the canvas either
+    last = null;
+  }));
   pick(style); paintNames();
 
   /** Crop a canvas to its ink and return a PNG data URL. */
@@ -118,6 +123,21 @@ export function signaturePad({ typedName = '' } = {}) {
     el,
     isEmpty: () => (mode === 'draw' ? !drawn : !name),
     setName(n) { name = n; paintNames(); },
+    /**
+     * How the signature was made, so the confirmation page can write it out again:
+     * the drawn strokes (cropped to the ink, with timings) or the typed name and style.
+     */
+    toVector() {
+      if (mode === 'draw') {
+        const pts = strokes.flat();
+        if (!drawn || !pts.length || pts.length > 4000) return null;
+        const pad = 6, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+        const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+        return { kind: 'draw', w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0, lw: 7,
+          strokes: strokes.map((st) => st.map(([x, y, ms]) => [x - x0, y - y0, ms])) };
+      }
+      return name ? { kind: 'type', text: name, style: style.id } : null;
+    },
     /** PNG cropped to the ink, or null if there's nothing to sign with. */
     toPng() {
       if (mode === 'draw') return drawn ? cropped(canvas) : null;

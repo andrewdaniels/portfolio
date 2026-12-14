@@ -32,6 +32,7 @@
       <button class="acct-btn" id="acctBtn" type="button" aria-label="Account" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg></button>
       <div class="menu menu-sm" id="acctMenu" role="menu" hidden>
         <div class="menu-who"><strong>Andrew Daniels</strong><span>Signed in on this device</span></div>
+        <a class="menu-item" role="menuitem" href="#templates">Proposal templates</a>
         <a class="menu-item" role="menuitem" href="/" target="_blank" rel="noopener">View portfolio</a>
         <button class="menu-item" role="menuitem" type="button" id="outBtn">Log out</button>
       </div>
@@ -41,7 +42,7 @@
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
-import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel, proposalTone } from '/sign/admin/proposals.js';
+import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel, proposalTone, templatesPage, templateEditor } from '/sign/admin/proposals.js';
 import { setFocus, clearFocus, pill } from '/sign/admin/focus.js';
 
 const app = $('#app');
@@ -79,6 +80,9 @@ function route() {
   if (location.hash === '#doc/new') return editor();
   const d = /^#doc\/([a-f0-9]{18})$/.exec(location.hash);
   if (d) return docDetail(d[1]);
+  if (location.hash === '#templates') return templatesPage();
+  const tm = /^#template\/(new|[\w-]{1,40})$/.exec(location.hash);
+  if (tm) return templateEditor(tm[1]);
   const m = /^#proposal\/(new|[a-f0-9]{18})(\/edit)?$/.exec(location.hash);
   if (!m) return home();
   if (m[1] === 'new') return proposalEditor();
@@ -274,7 +278,7 @@ function countersign(doc) {
     if (emailNow.checked && !confirm(`Email the signing link to ${doc.signer.email} now?`)) return;
     btn.disabled = true; btn.textContent = 'Signing…';
     try {
-      const out = await api('countersign', { method: 'POST', body: JSON.stringify({ id: doc.id, signature, emailSigner: emailNow.checked }) });
+      const out = await api('countersign', { method: 'POST', body: JSON.stringify({ id: doc.id, signature, signatureVec: pad.toVector(), emailSigner: emailNow.checked }) });
       const link = signLink(doc);
       status.replaceChildren(h('div', { class: 'msg ok' }, out.emailed ? `Signed and emailed to ${doc.signer.email}.` : 'Signed. Not emailed yet.',
         h('div', { class: 'linkbox' }, h('input', { type: 'text', readonly: true, value: link }), h('button', { class: 'btn sm', type: 'button', onclick: (e) => copy(link, e.target) }, 'Copy')),
@@ -416,7 +420,7 @@ function editor() {
     if (emailNow.checked && !confirm(`Email the signing link to ${sEmail.value} now?`)) return;
     const data = {
       title: title.value, signer: { name: sName.value, email: sEmail.value }, message: message.value,
-      emailSigner: emailNow.checked, senderSignature,
+      emailSigner: emailNow.checked, senderSignature, senderSignatureVec: senderSignature ? pad.toVector() : undefined,
       fields: fields.map(({ page, x, y, w, h, type, role, label, value }) => ({ page, x, y, w, h, type, role, label, value })),
     };
     const body = new FormData();

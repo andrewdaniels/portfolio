@@ -126,7 +126,7 @@ async function create(req, context) {
   const st = store();
   await st.set(`${meta.id}/original.pdf`, original);
   await st.set(`${meta.id}/sent.pdf`, sent);
-  if (sigPng) { await st.set(`${meta.id}/sender-sig.png`, sigPng); meta.senderSignedAt = now; }
+  if (sigPng) { await st.set(`${meta.id}/sender-sig.png`, sigPng); meta.senderSignedAt = now; meta.senderSigVec = cleanSigVec(data.senderSignatureVec); }
   await saveMeta(meta);
 
   const origin = new URL(req.url).origin;
@@ -137,6 +137,34 @@ async function create(req, context) {
     await saveMeta(meta);
   }
   return json({ id: meta.id, url: signUrl(origin, meta), emailed: !!data.emailSigner && !draft, draft });
+}
+
+/** How a signature was made (drawn strokes or a typed style), for the confirmation page's replay. Anything odd is dropped. */
+const SIG_STYLE_IDS = ['vibes', 'delafield', 'allura', 'dancing'];
+function cleanSigVec(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (v.kind === 'type') {
+    const text = String(v.text || '').slice(0, 80).trim();
+    return text && SIG_STYLE_IDS.includes(v.style) ? { kind: 'type', text, style: v.style } : null;
+  }
+  if (v.kind !== 'draw' || !Array.isArray(v.strokes) || v.strokes.length > 200) return null;
+  const num = (n, max) => Number.isFinite(n) && n >= 0 && n <= max;
+  const w = Number(v.w), h = Number(v.h);
+  if (!num(w, 2000) || !num(h, 1000) || !w || !h) return null;
+  let count = 0;
+  const strokes = [];
+  for (const st of v.strokes) {
+    if (!Array.isArray(st) || st.length < 2) continue;
+    const pts = [];
+    for (const p of st) {
+      if (!Array.isArray(p) || !num(p[0], w) || !num(p[1], h) || !num(p[2], 600000)) return null;
+      pts.push([Math.round(p[0]), Math.round(p[1]), Math.round(p[2])]);
+    }
+    count += pts.length;
+    if (count > 4000) return null;
+    strokes.push(pts);
+  }
+  return strokes.length ? { kind: 'draw', w, h, lw: 7, strokes } : null;
 }
 
 async function stampSender(pdf, fields, sigPng, s, now) {
@@ -168,6 +196,7 @@ async function countersign(req, context) {
   const sent = await pdf.save();
   await st.set(`${meta.id}/sent.pdf`, sent);
   await st.set(`${meta.id}/sender-sig.png`, sigPng);
+  meta.senderSigVec = cleanSigVec(body.signatureVec);
   meta.senderSignedAt = now;
   const { ip, ua } = who(req, context);
   meta.sentHash = sha256(sent);
@@ -243,8 +272,8 @@ async function getDoc(req, context, q) {
     };
     const [senderSig, signerSig] = await Promise.all([png('sender-sig.png'), png('signer-sig.png')]);
     signed = {
-      sender: { name: meta.sender.name, at: meta.senderSignedAt || meta.createdAt, signature: senderSig },
-      signer: { name: meta.signedName || meta.signer.name, at: meta.completedAt, signature: signerSig },
+      sender: { name: meta.sender.name, at: meta.senderSignedAt || meta.createdAt, signature: senderSig, vector: meta.senderSigVec || null },
+      signer: { name: meta.signedName || meta.signer.name, at: meta.completedAt, signature: signerSig, vector: meta.signerSigVec || null },
       id: meta.id,
     };
   }
@@ -316,6 +345,7 @@ async function sign(req, context) {
   meta.signedHash = sha256(signed);
   await st.set(`${meta.id}/signed.pdf`, signed);
   await st.set(`${meta.id}/signer-sig.png`, sigPng);
+  meta.signerSigVec = cleanSigVec(body.signatureVec);
   await saveMeta(meta);
 
   // Email both parties the signed copy.

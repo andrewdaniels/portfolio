@@ -22,7 +22,7 @@
   <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
 
 <script type="module">
-import { $, h, renderPdf, signaturePad, fontsReady, today, TYPE_LABEL } from '/sign/esign.js';
+import { $, h, renderPdf, signaturePad, signatureWriter, fontsReady, today, TYPE_LABEL } from '/sign/esign.js';
 
 const app = $('#app');
 const q = new URLSearchParams(location.search);
@@ -51,11 +51,17 @@ function doneView(doc, emailed) {
   const s = doc.signed || {
     sender: { name: doc.sender.name, at: doc.completedAt }, signer: { name: doc.signer.name, at: doc.completedAt },
   };
-  const sigCol = (role, p) => h('div', { class: 'sig-col' },
+  // Signatures with stroke data are written out by hand; older ones fall back to a wipe of the image.
+  const writers = [];
+  const sigCol = (role, p) => {
+    const w = p.vector && !reduceMotion ? signatureWriter(p.vector, { max: 1300 }) : null;
+    if (w) { w.el.setAttribute('aria-label', `${p.name}'s signature`); writers.push(w); }
+    return h('div', { class: 'sig-col' },
     h('span', { class: 'sig-role' }, role),
-    h('div', { class: 'sig-ink' }, p.signature ? h('img', { src: p.signature, alt: `${p.name}'s signature` }) : h('span', { class: 'sig-typed' }, p.name)),
+    h('div', { class: 'sig-ink' + (w ? ' live' : '') }, w ? w.el : p.signature ? h('img', { src: p.signature, alt: `${p.name}'s signature` }) : h('span', { class: 'sig-typed' }, p.name)),
     h('strong', {}, p.name),
     h('span', { class: 'sig-date' }, `Signed ${longDate(p.at)}`));
+  };
 
   const seal = h('div', { class: 'seal' }, svgEl('<path d="M6 12.5l4 4 8-9"/>'));
   const paper = h('article', { class: 'paper' },
@@ -78,6 +84,11 @@ function doneView(doc, emailed) {
       h('a', { class: 'open-link', href: api('pdf'), target: '_blank', rel: 'noopener' }, 'Open in browser'),
       h('p', { class: 'muted' }, note)));
   app.replaceChildren(view);
+  // Andrew's signature writes first, then the client's, then the check and confetti land.
+  fontsReady.then(() => {
+    let t = 900;
+    writers.forEach((w) => { w.play(t); t += w.duration + 150; });
+  });
   if (!reduceMotion) setTimeout(() => confetti(seal, view), 620);
 }
 
@@ -113,7 +124,7 @@ async function main() {
 
   const values = {};
   const signedIdx = new Set(); // signature fields the signer has clicked to sign
-  let sigPng = null, agreed = false;
+  let sigPng = null, sigVec = null, agreed = false;
   const mobile = matchMedia('(max-width: 760px)');
 
   // ---- Adopt-your-signature dialog (opens on arrival, like DocuSign / Dropbox Sign) ----
@@ -150,7 +161,7 @@ async function main() {
     await fontsReady;
     const png = pad.toPng();
     if (!png) return dlgErr.replaceChildren(h('div', { class: 'msg err' }, 'Draw your signature, or choose a style.'));
-    sigPng = png; agreed = true;
+    sigPng = png; sigVec = pad.toVector(); agreed = true;
     dlg.close();
     if (pendingField != null) signField(pendingField);
     refresh();
@@ -277,7 +288,7 @@ async function main() {
     try {
       const res = await fetch('/api/esign/sign', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ d, t, consent: agreed, name: nameIn.value.trim(), signature: sigPng, values }),
+        body: JSON.stringify({ d, t, consent: agreed, name: nameIn.value.trim(), signature: sigPng, signatureVec: sigVec, values }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || 'Signing failed.');

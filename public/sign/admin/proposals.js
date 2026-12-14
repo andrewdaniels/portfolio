@@ -18,6 +18,30 @@ const papi = async (path, opts = {}) => {
   if (!res.ok) throw new Error(out.error || `Request failed (${res.status})`);
   return out;
 };
+// ---------- Templates ----------
+// Andrew's templates are saved on the server. Until he edits one, the defaults in templates.js are used.
+let tplCache = null;
+export async function loadTemplates() {
+  if (!tplCache) {
+    const out = await papi('templates', { headers: {} });
+    tplCache = out.templates || TEMPLATES.map((t) => structuredClone(t));
+  }
+  return tplCache;
+}
+async function storeTemplates(list) {
+  const out = await papi('templates', { method: 'POST', body: JSON.stringify({ templates: list }) });
+  tplCache = out.templates;
+  return tplCache;
+}
+const tplId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+/** The template-worthy parts of a proposal: no client, no dates, no prices. */
+const toTemplate = (d) => ({
+  title: d.title, subtitle: d.subtitle, intro: d.intro,
+  sections: d.sections.map(({ heading, body }) => ({ heading, body })).filter((x) => x.heading || x.body),
+  timeline: d.timeline.filter((r) => r.phase), items: d.pricing.items.filter((i) => i.item).map(({ item, detail }) => ({ item, detail })),
+  terms: d.pricing.terms, outOfScope: d.agreement.outOfScope, caseStudies: d.caseStudies,
+});
+
 /** Shrinks an image to at most 2400px on its long side and uploads it. Returns its URL. */
 async function uploadImage(f) {
   let blob = f;
@@ -56,13 +80,19 @@ async function previewAgreement(id, btn) {
 }
 
 // ---------- Editor ----------
-export async function proposalEditor(id, preset, presetId = '') {
+export async function proposalEditor(id, preset, presetId = '', tplEdit = null) {
   ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  const isTpl = !!tplEdit; // editing a template itself, not a proposal
   let p = { title: '', subtitle: '', client: {}, intro: '', sections: [{ id: 's1', heading: 'Goals', body: '' }, { id: 's2', heading: 'Scope of work', body: '' }],
     timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' }, validUntil: '',
     agreement: { revisions: 2, hourlyRate: 150, outOfScope: 'Front-end or back-end development, copywriting, brand identity or logo work, and ongoing support after handoff.', clientInputs: '', specificTerms: '' } };
   if (id) { try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); } }
   else if (preset) p = preset;
+  let templates = [];
+  try { templates = await loadTemplates(); } catch { templates = TEMPLATES; }
+  // The template this proposal came from, so it can be updated from here.
+  const fromId = p.templateId || presetId;
+  const fromTpl = isTpl ? null : templates.find((t) => t.id === fromId);
 
   const input = (value, attrs = {}) => h('input', { type: 'text', value: value ?? '', ...attrs });
   const area = (value, rows = 4, attrs = {}) => { const t = h('textarea', { rows, ...attrs }); t.value = value ?? ''; return t; };
@@ -171,6 +201,7 @@ export async function proposalEditor(id, preset, presetId = '') {
   recalc();
 
   const collect = () => ({
+    templateId: fromTpl?.id || '',
     title: title.value, subtitle: subtitle.value, intro: intro.value, validUntil: valid.value,
     client: { name: cName.value, email: cEmail.value, company: cCompany.value, title: cTitle.value, legalName: cLegal.value, entity: cEntity.value, address: cAddress.value },
     agreement: { revisions: aRev.value, hourlyRate: aRate.value, outOfScope: aOut.value, clientInputs: aInputs.value, specificTerms: aTerms.value },
@@ -182,6 +213,43 @@ export async function proposalEditor(id, preset, presetId = '') {
   });
 
   const status = h('div');
+  // Template actions: update the template this came from, or save it as a new one.
+  const tplMsg = (m, ok) => status.replaceChildren(h('div', { class: `msg ${ok ? 'ok' : 'err'}` }, m));
+  const updateTpl = async () => {
+    if (!confirm(`Update the "${fromTpl.name}" template with what's here? Client details, dates and prices aren't saved to templates.`)) return;
+    try {
+      const next = toTemplate(collect());
+      // Keep the template's own default prices for line items that are still there.
+      next.items = next.items.map((i) => { const old = (fromTpl.items || []).find((o) => o.item === i.item); return old?.amount ? { ...i, amount: old.amount } : i; });
+      const list = templates.map((t) => (t.id === fromTpl.id ? { ...t, ...next, updatedAt: new Date().toISOString() } : t));
+      templates = await storeTemplates(list);
+      tplMsg(`Updated the "${fromTpl.name}" template.`, true);
+    } catch (e) { tplMsg(e.message); }
+  };
+  const saveAsTpl = async () => {
+    const name = prompt('Name the new template', title.value || 'New template');
+    if (!name?.trim()) return;
+    try {
+      const t = { id: tplId(), name: name.trim(), blurb: subtitle.value, ...toTemplate(collect()), updatedAt: new Date().toISOString() };
+      templates = await storeTemplates([...templates, t]);
+      tplMsg(`Saved "${t.name}" as a template.`, true);
+    } catch (e) { tplMsg(e.message); }
+  };
+  const tplActions = isTpl ? null : h('div', { class: 'tpl-actions' },
+    fromTpl ? h('button', { class: 'link-btn', type: 'button', onclick: updateTpl }, `Update the "${fromTpl.name}" template`) : null,
+    h('button', { class: 'link-btn', type: 'button', onclick: saveAsTpl }, fromTpl ? 'Save as new template' : 'Save as template'));
+  const saveTplBtn = !isTpl ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
+    if (!tName.value.trim()) return tplMsg('Name the template.');
+    saveTplBtn.disabled = true;
+    try {
+      const t = { ...tplEdit, id: tplEdit.id || tplId(), name: tName.value.trim(), blurb: tBlurb.value.trim(), ...toTemplate(collect()), updatedAt: new Date().toISOString() };
+      // Default prices are allowed in a template.
+      t.items = collect().pricing.items.filter((i) => i.item).map(({ item, detail, amount }) => (amount ? { item, detail, amount } : { item, detail }));
+      const list = await loadTemplates();
+      await storeTemplates(list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t]);
+      location.hash = '#templates';
+    } catch (e) { saveTplBtn.disabled = false; tplMsg(e.message); }
+  } }, 'Save template');
   const saveBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => save('draft') }, id ? 'Save changes' : 'Save draft');
   const previewBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => save('preview') }, 'Save and preview');
   const sendBtn = h('button', { class: 'btn', type: 'button', onclick: () => save('send') }, p.status === 'sent' ? 'Save and resend' : 'Save and send');
@@ -212,23 +280,28 @@ export async function proposalEditor(id, preset, presetId = '') {
       title: tpl.title, subtitle: tpl.subtitle, intro: tpl.intro, client: cur.client, validUntil: cur.validUntil,
       sections: tpl.sections.map((x, k) => ({ id: `s${k + 1}`, ...x })),
       timeline: tpl.timeline.map((x) => ({ ...x })),
-      pricing: { currency: 'USD', items: tpl.items.map((x) => ({ ...x, amount: '' })), terms: cur.pricing.terms },
-      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope }, caseStudies: cur.caseStudies,
+      pricing: { currency: 'USD', items: tpl.items.map((x) => ({ ...x, amount: x.amount || '' })), terms: tpl.terms || cur.pricing.terms },
+      agreement: { ...cur.agreement, outOfScope: tpl.outOfScope }, caseStudies: tpl.caseStudies?.length ? tpl.caseStudies : cur.caseStudies,
     }, tpl.id);
   };
-  const templates = id ? null : h('div', { class: 'tpl-strip' },
-    h('span', { class: 'tpl-label' }, 'Start from a template'),
-    h('div', { class: 'tpl-list' }, TEMPLATES.map((tpl) => h('button', { type: 'button', class: `tpl${presetId === tpl.id ? ' on' : ''}`, onclick: () => useTemplate(tpl) },
+  const strip = id || isTpl ? null : h('div', { class: 'tpl-strip' },
+    h('div', { class: 'tpl-label' }, h('span', {}, 'Start from a template'), h('a', { href: '#templates' }, 'Edit templates')),
+    h('div', { class: 'tpl-list' }, templates.map((tpl) => h('button', { type: 'button', class: `tpl${presetId === tpl.id ? ' on' : ''}`, onclick: () => useTemplate(tpl) },
       h('strong', {}, tpl.name), h('span', {}, tpl.blurb)))));
 
   const part = (label, ...kids) => h('section', { class: 'sheet-part' }, label ? h('h2', { class: 'part-label' }, label) : null, ...kids);
-  setFocus({ crumb: id ? 'Edit proposal' : 'New proposal' });
+  const heading = isTpl ? (tplEdit.id ? 'Edit template' : 'New template') : id ? 'Edit proposal' : 'New proposal';
+  setFocus({ crumb: heading });
+  // Template mode: a name and blurb instead of the client, and only the parts a template keeps.
+  const tName = isTpl ? ghost(tplEdit.name, 'g-name', { placeholder: 'Template name', 'aria-label': 'Template name' }) : null;
+  const tBlurb = isTpl ? ghost(tplEdit.blurb, 'g-meta g-wide', { placeholder: 'One line on when to use it', 'aria-label': 'Template description' }) : null;
   ctx.app.replaceChildren(h('div', { class: 'p-edit' },
-    h('h1', { class: 'p-edit-title' }, id ? 'Edit proposal' : 'New proposal'),
+    h('h1', { class: 'p-edit-title' }, heading),
     p.status === 'sent' ? h('p', { class: 'muted' }, 'This proposal has been sent. Saving logs your changes in its activity, so the client can see what changed.') : null,
-    templates,
+    isTpl ? h('p', { class: 'muted' }, 'New proposals start from this. Prices are optional defaults, and client details are added per proposal.') : null,
+    strip,
     h('div', { class: 'sheet' },
-      part('Client',
+      isTpl ? part('Template', tName, tBlurb) : part('Client',
         cName,
         h('div', { class: 'g-row' }, cEmail, h('span', { class: 'g-dot', 'aria-hidden': 'true' }, '·'), cCompany),
         h('details', { class: 'more', open: !!(p.client.legalName || p.client.title || p.client.address) },
@@ -237,7 +310,7 @@ export async function proposalEditor(id, preset, presetId = '') {
           h('div', { class: 'grid2' }, field('Signer title', cTitle), field('Legal name', cLegal), field('Entity', cEntity, 'Reads "Company LLC, a Texas limited liability company".'), field('Address', cAddress)))),
       part('Proposal',
         title, subtitle, intro,
-        h('div', { class: 'g-valid' }, h('span', { class: 'small' }, 'Valid until'), valid.el)),
+        isTpl ? null : h('div', { class: 'g-valid' }, h('span', { class: 'small' }, 'Valid until'), valid.el)),
       part('Sections', sections.el),
       part('Timeline', h('div', { class: 'row-grid t-row row-head' }, h('span', {}, 'Phase'), h('span', {}, 'Duration'), h('span', {}, 'Details')), timeline.el),
       part('Investment',
@@ -247,12 +320,61 @@ export async function proposalEditor(id, preset, presetId = '') {
       part('Selected work',
         h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'Case studies shown at the end of the proposal. Add them from your portfolio or upload your own images.'),
         cases.el),
-      part('Agreement',
+      isTpl ? part('Agreement', field('Out of scope', aOut)) : part('Agreement',
         h('p', { class: 'small', style: 'margin:-4px 0 12px' }, 'When the client accepts, this proposal becomes Exhibit A (Statement of Work) to your Master Services Agreement.'),
         h('div', { class: 'grid2' }, field('Revision rounds', aRev, 'Per deliverable.'), field('Hourly rate (USD)', aRate, 'For out-of-scope work.')),
         field('Out of scope', aOut), field('Client will provide', aInputs), field('Project-specific terms', aTerms))),
-    h('div', { class: 'p-actions' }, status, saveBtn, previewBtn, sendBtn)));
-  (id || preset ? title : cName).focus();
+    h('div', { class: 'p-actions' }, status, ...(isTpl ? [h('a', { class: 'btn ghost', href: '#templates' }, 'Cancel'), saveTplBtn] : [tplActions, saveBtn, previewBtn, sendBtn]))));
+  (isTpl ? tName : id || preset ? title : cName).focus();
+}
+
+// ---------- Templates page ----------
+const tplToProposal = (t) => ({
+  title: t.title || '', subtitle: t.subtitle || '', intro: t.intro || '', client: {}, validUntil: '',
+  sections: (t.sections || []).map((x, k) => ({ id: `s${k + 1}`, ...x })),
+  timeline: (t.timeline || []).length ? t.timeline.map((x) => ({ ...x })) : [{ phase: '', duration: '', detail: '' }],
+  pricing: { currency: 'USD', items: (t.items || []).length ? t.items.map((x) => ({ ...x, amount: x.amount || '' })) : [{ item: '', detail: '', amount: '' }],
+    terms: t.terms || '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' },
+  agreement: { outOfScope: t.outOfScope || '' }, caseStudies: t.caseStudies || [],
+});
+
+/** #template/<id> or #template/new: the proposal editor, in template mode. */
+export async function templateEditor(tid) {
+  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  let list;
+  try { list = await loadTemplates(); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
+  const t = tid === 'new' ? { id: '', name: '', blurb: '', sections: [{ heading: 'Goals', body: '' }, { heading: 'Scope of work', body: '' }] } : list.find((x) => x.id === tid);
+  if (!t) { location.hash = '#templates'; return; }
+  return proposalEditor(undefined, tplToProposal(t), '', t);
+}
+
+/** #templates: every template, with edit, duplicate and delete. */
+export async function templatesPage() {
+  setFocus({ crumb: 'Templates', primary: { icon: 'plus', label: 'New template', onclick: () => (location.hash = '#template/new') } });
+  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  let list;
+  try { list = await loadTemplates(); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
+  const save = async (next) => { try { list = await storeTemplates(next); draw(); } catch (e) { alert(e.message); } };
+  const wrap = h('div', { class: 'tpl-page' });
+  const draw = () => wrap.replaceChildren(
+    h('h1', { class: 'p-edit-title' }, 'Templates'),
+    h('p', { class: 'muted tpl-intro' }, 'New proposals can start from any of these. You can also update a template from inside a proposal.'),
+    list.length ? h('div', { class: 'tpl-cards' }, list.map((t) => h('article', { class: 'tpl-card' },
+      h('a', { class: 'tpl-card-main', href: `#template/${t.id}` },
+        h('strong', {}, t.name),
+        t.blurb ? h('span', {}, t.blurb) : null,
+        h('span', { class: 'small' }, [`${(t.sections || []).length} sections`, `${(t.timeline || []).length} phases`, `${(t.items || []).length} line items`,
+          t.updatedAt ? `updated ${new Date(t.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'default'].join(' · '))),
+      h('div', { class: 'tpl-card-tools' },
+        h('a', { class: 'row-tool', href: `#template/${t.id}`, title: 'Edit', 'aria-label': `Edit ${t.name}` }, icon('edit', 16)),
+        h('button', { class: 'row-tool', type: 'button', title: 'Duplicate', 'aria-label': `Duplicate ${t.name}`, onclick: () =>
+          save([...list, { ...structuredClone(t), id: tplId(), name: `${t.name} (copy)`, updatedAt: new Date().toISOString() }]) }, icon('copy', 16)),
+        h('button', { class: 'row-tool', type: 'button', title: 'Delete', 'aria-label': `Delete ${t.name}`, onclick: () => {
+          if (confirm(`Delete the "${t.name}" template? Proposals made from it aren't affected.`)) save(list.filter((x) => x.id !== t.id));
+        } }, icon('trash', 16))))))
+      : h('div', { class: 'empty-state' }, h('p', {}, 'No templates yet.'), h('a', { class: 'btn sm', href: '#template/new' }, 'New template')));
+  draw();
+  ctx.app.replaceChildren(wrap);
 }
 
 let openSendFor = null;
