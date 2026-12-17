@@ -19,7 +19,7 @@
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#f4f6f9;overflow:hidden}
-body{font-family:Figtree,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
 #view{position:fixed;inset:0;display:grid;place-items:center}
 #stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;flex:none;overflow:visible}
 .s{position:absolute;inset:0;padding:112px 128px 150px;background:var(--bg);display:flex;flex-direction:column;
@@ -44,7 +44,7 @@ body{font-family:Figtree,system-ui,sans-serif;color:var(--ink);-webkit-font-smoo
 
 /* type */
 h1,h2,h3{font-family:Figtree,sans-serif;margin:0;letter-spacing:-.02em}
-.kicker{font-size:26px;font-weight:600;color:var(--blue);margin:0 0 18px}
+.kicker{font-family:'Plus Jakarta Sans',sans-serif;font-size:24px;font-weight:600;letter-spacing:.01em;color:var(--blue);margin:0 0 18px}
 .dark .kicker{color:#8b93f8}
 h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 .sum{font-size:30px;line-height:1.45;color:var(--ink2);max-width:1180px;margin:24px 0 0}
@@ -68,19 +68,23 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 @keyframes float{from{opacity:0;transform:translate(80px,60px) rotate(2deg)}to{opacity:1;transform:none}}
 #cover .txt{position:absolute;left:140px;top:420px;width:1000px}
 #cover .tag{font-size:40px;font-weight:600;color:#6f78f0;margin:0}
+#cover .tag,#cover .sub{font-family:Figtree,sans-serif}
 #cover h1{font-size:190px;font-weight:700;line-height:1.05;color:#fff;margin:14px 0 18px;letter-spacing:-.03em}
 #cover .sub{font-size:48px;font-weight:600;color:#a0a8b5;margin:0}
 
 /* agenda */
 .agenda{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:72px}
 .ag{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:36px 32px 40px;min-height:330px;display:flex;flex-direction:column}
-.ag .n{width:56px;height:56px;border-radius:50%;background:var(--blue1);color:var(--blue7);display:grid;place-items:center;font-weight:700;font-size:26px}
+.ag .n{font-family:Figtree,sans-serif;width:56px;height:56px;border-radius:50%;background:var(--blue1);color:var(--blue7);display:grid;place-items:center;font-weight:700;font-size:26px}
 .ag h3{font-size:36px;margin:auto 0 10px;line-height:1.15}
 .ag p{margin:0;font-size:23px;color:var(--mute);line-height:1.4}
 
 /* split layouts */
 .split{display:grid;grid-template-columns:640px 1fr;gap:72px;flex:1;align-items:center}
-.split .pts{flex-direction:column;gap:12px;margin-top:36px}
+.split .pts{flex-direction:column;gap:12px;margin-top:32px}
+.split .sum{font-size:27px}
+.split .pt{padding:18px 24px;font-size:22px}
+.split .pt b{font-size:24px;margin-bottom:4px}
 .shot{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 30px 60px -30px rgba(21,23,28,.25)}
 .shot img{display:block;width:100%;height:auto;border-radius:8px}
 .cap{font-size:22px;font-weight:600;color:var(--mute);margin:0 0 12px;display:flex;align-items:center;gap:10px}
@@ -109,7 +113,7 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 .chip{background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:5px 12px;font-size:21px;color:var(--ink2);white-space:nowrap}
 .chip.x{background:var(--badbg);border-color:#f7d2d2;color:var(--bad)}
 .chip.y{background:#eef2ff;border-color:var(--blue1);color:var(--blue7)}
-.cnt{font-size:30px;font-weight:700;color:var(--ink);text-align:center;white-space:nowrap}
+.cnt{font-family:Figtree,sans-serif;font-size:30px;font-weight:700;color:var(--ink);text-align:center;white-space:nowrap}
 .cnt em{font-style:normal;color:var(--mute);font-weight:500;margin:0 6px}
 
 /* stat bars */
@@ -120,7 +124,7 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 .track{height:28px;background:var(--bg2);border-radius:4px;overflow:hidden}
 .fill{height:100%;border-radius:4px;background:#ee9a9a;transform-origin:left}
 .fill.good{background:var(--blue)}
-.bar .v{font-size:30px;color:var(--ink);font-weight:700;text-align:right}
+.bar .v{font-family:Figtree,sans-serif;font-size:30px;color:var(--ink);font-weight:700;text-align:right}
 
 /* statement */
 .statement{margin:auto 0;max-width:1500px}
@@ -151,7 +155,7 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 #colors{padding-top:96px}
 #colors .top{display:flex;justify-content:space-between;align-items:flex-end}
 .toggle{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px}
-.toggle button{font:600 22px Figtree,sans-serif;border:0;background:none;color:var(--mute);padding:10px 22px;border-radius:4px;cursor:pointer}
+.toggle button{font:600 22px 'Plus Jakarta Sans',sans-serif;border:0;background:none;color:var(--mute);padding:10px 22px;border-radius:4px;cursor:pointer}
 .toggle button.act{background:var(--ink);color:#fff}
 .pal{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;margin-top:44px}
 .grp{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:24px;transition:background .5s,border-color .5s}
@@ -199,15 +203,15 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
 .photo .statement{position:absolute;left:128px;top:50%;transform:translateY(-50%);z-index:2}
 .photo .statement h2{font-size:104px;max-width:1300px}
 .photo .statement .sum{color:rgba(255,255,255,.9)}
-.figlink{display:inline-flex;align-items:center;margin-top:48px;height:72px;padding:0 32px;border-radius:8px;background:#fff;color:#15171c;font-size:28px;font-weight:700;text-decoration:none;box-shadow:0 20px 40px -16px rgba(0,0,0,.4)}
+.figlink{font-family:'Plus Jakarta Sans',sans-serif;display:inline-flex;align-items:center;margin-top:48px;height:72px;padding:0 32px;border-radius:8px;background:#fff;color:#15171c;font-size:28px;font-weight:700;text-decoration:none;box-shadow:0 20px 40px -16px rgba(0,0,0,.4)}
 .figlink:hover{background:#e0e7ff}
 .figlink:focus-visible{outline:3px solid #818cf8;outline-offset:4px}
 
 /* bento */
 #wayfind{padding:0}
-#wayfind .wk{position:absolute;left:128px;top:112px;margin:0;font:500 14px/20px 'Plus Jakarta Sans',sans-serif;color:var(--blue)}
-#wayfind h2{position:absolute;left:128px;top:142px;font-size:48px;line-height:56px;max-width:1400px}
-#wayfind .ws{position:absolute;left:128px;top:212px;margin:0;font:600 18px/28px 'Plus Jakarta Sans',sans-serif;color:var(--mute)}
+#wayfind .wk{position:absolute;left:128px;top:96px;margin:0;font:600 24px/32px 'Plus Jakarta Sans',sans-serif;letter-spacing:.01em;color:var(--blue)}
+#wayfind h2{position:absolute;left:128px;top:144px;font-size:68px;line-height:72px;max-width:1400px}
+#wayfind .ws{position:absolute;left:128px;top:228px;margin:0;font:400 28px/40px 'Plus Jakarta Sans',sans-serif;color:var(--ink2)}
 .bc{position:absolute;border-radius:12px;border:1px solid var(--line);background:var(--bg2);overflow:hidden}
 .bc h3{position:absolute;left:31px;top:27px;font-size:24px;line-height:32px;font-weight:700;margin:0}
 .bc p{position:absolute;left:31px;top:63px;margin:0;font:600 16px/24px 'Plus Jakarta Sans',sans-serif;color:var(--mute)}
@@ -395,8 +399,8 @@ h2{font-size:68px;font-weight:700;line-height:1.05;max-width:1300px}
   <p class="wk r">Sub-page hierarchy</p>
   <h2 class="r">You always know where you are</h2>
   <p class="ws r">Each piece of the shell keeps one fixed spot, so going deeper never moves your next step.</p>
-  <div class="bc dk r" style="left:128px;top:272px;width:400px;height:680px"><h3>Sidebar</h3><p style="width:265px">Every workspace destination, always on the left.</p><img src="img/bento2-A.webp" alt="Dark sidebar with Home, Inbox, Vaults, Library, Search and Templates" style="top:123px;width:398px"></div>
-  <div class="bc wh r" style="left:544px;top:272px;width:1248px;height:264px"><h3>Breadcrumb and title</h3><p>The breadcrumb sits in the top bar, with the title, owner and tags in one block below.</p><img src="img/bento2-B.webp" alt="Breadcrumb, top bar actions and the case title block" style="top:99px;width:1246px"></div>
+  <div class="bc dk r" style="left:128px;top:300px;width:400px;height:652px"><h3>Sidebar</h3><p style="width:265px">Every workspace destination, always on the left.</p><img src="img/bento2-A.webp" alt="Dark sidebar with Home, Inbox, Vaults, Library, Search and Templates" style="top:123px;width:398px"></div>
+  <div class="bc wh r" style="left:544px;top:300px;width:1248px;height:236px"><h3>Breadcrumb and title</h3><p>The breadcrumb sits in the top bar, with the title, owner and tags in one block below.</p><img src="img/bento2-B.webp" alt="Breadcrumb, top bar actions and the case title block" style="top:99px;width:1246px"></div>
   <div class="bc r" style="left:544px;top:548px;width:616px;height:404px"><h3>Vault switcher</h3><p>Switch between vaults without leaving the page.</p><img src="img/bento2-C.webp" alt="Vaults title with the vault switcher, search, type tabs and filters" style="top:99px;width:614px"></div>
   <div class="bc r" style="left:1176px;top:548px;width:616px;height:404px"><h3>Entry tabs and tool rail</h3><p>One tab per entry, with tools in the side rail.</p><img src="img/bento2-D.webp" alt="Entry tabs with the pre-op entry and the tool rail" style="top:99px;width:614px"></div>
 </section>
