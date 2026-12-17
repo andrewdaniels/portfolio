@@ -10,6 +10,8 @@
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <script src="/sign/theme.js"></script>
   <link rel="stylesheet" href="/sign/esign.css">
+  <link rel="stylesheet" href="/sign/loader.css">
+  <script type="module" src="/sign/loader.js"></script>
 </head>
 <body class="signing">
   <header class="top">
@@ -19,7 +21,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Download<span class="dl-long"> PDF</span></span></a>
     <span class="theme-slot"></span>
   </header>
-  <main class="wrap" id="app"><p class="muted">Loading document…</p></main>
+  <main class="wrap" id="app"><pl-loader label="Loading document…"></pl-loader></main>
 
 <script type="module">
 import { $, h, renderPdf, signaturePad, signatureWriter, fontsReady, today, TYPE_LABEL } from '/sign/esign.js';

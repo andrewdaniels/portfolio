@@ -9,6 +9,8 @@
   <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
   <script src="/sign/theme.js"></script>
   <link rel="stylesheet" href="/sign/esign.css">
+  <link rel="stylesheet" href="/sign/loader.css">
+  <script type="module" src="/sign/loader.js"></script>
 </head>
 <body class="admin">
   <header class="top dash-top">
@@ -44,6 +46,7 @@
 import { $, h, renderPdf, signaturePad, today, TYPE_LABEL } from '/sign/esign.js';
 import { initProposals, proposalEditor, proposalDetail, listProposals, statusLabel, proposalTone, templatesPage, templateEditor } from '/sign/admin/proposals.js';
 import { setFocus, clearFocus, pill } from '/sign/admin/focus.js';
+import { loader } from '/sign/loader.js';
 
 const app = $('#app');
 let pw = sessionStorage.getItem('esign-pw') || '';
@@ -172,7 +175,7 @@ function emptyState(title, line, ...actions) {
 }
 
 async function home() {
-  app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  app.replaceChildren(loader());
   let docs, props = [], propErr = '';
   try { docs = await api('list'); } catch (e) { return; }
   try { props = await listProposals(); } catch (e) { propErr = e.message; }
@@ -261,7 +264,7 @@ function feed(props, docs) {
 }
 
 async function docDetail(id) {
-  app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  app.replaceChildren(loader());
   let doc;
   try { doc = (await api('list')).find((d) => d.id === id); } catch (e) { return; }
   if (!doc) return app.replaceChildren(h('div', { class: 'msg err' }, 'That document was not found.'));
