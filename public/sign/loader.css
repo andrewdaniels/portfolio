@@ -1,0 +1,46 @@
+/* Platform loading animation (<pl-loader>, /sign/loader.js). One 4.8s loop:
+   0–22% proposal sheet draws, 22–40% pages stack in, 40–52% timeline frame,
+   52–80% Gantt bars and dependency lines, 88–100% fade and restart. */
+pl-loader { display: grid; justify-items: center; gap: 14px; padding: 14vh 20px 10vh; color: var(--line-strong, #c9d0d4); text-align: center; }
+pl-loader:not(:defined) { min-height: 200px; }
+pl-loader .pl-art { width: 220px; max-width: 70vw; }
+pl-loader svg { display: block; width: 100%; height: auto; overflow: visible; }
+pl-loader .pl-label { margin: 0; font-size: 14px; color: var(--soft, #626669); }
+
+pl-loader svg * { --t: 4.8s; animation-duration: var(--t); animation-iteration-count: infinite; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
+pl-loader svg > g { animation-name: pl-fade; }
+pl-loader .pl-draw { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+pl-loader .pl-frame { fill: var(--bg, #fff); stroke-opacity: 1; animation-name: pl-sheet-draw; }
+pl-loader .pl-sig { stroke-opacity: .7; animation-name: pl-sig-draw; }
+pl-loader .pl-line { fill: currentColor; fill-opacity: .7; transform-box: fill-box; transform-origin: left center; transform: scaleX(0); animation-name: pl-line; animation-delay: calc(var(--i, 0) * .09s); }
+pl-loader .pl-line.soft { fill-opacity: .45; }
+
+pl-loader .pl-page { fill: var(--bg, #fff); stroke: currentColor; stroke-opacity: .7; stroke-width: 1.5; opacity: 0; animation-name: pl-page; }
+pl-loader .pl-page.p3 { animation-name: pl-page-3; }
+
+pl-loader .pl-tframe { animation-name: pl-tframe; }
+pl-loader .pl-gantt { animation-name: pl-gantt; }
+pl-loader .pl-head { animation-name: pl-head; animation-delay: 0s; }
+pl-loader .pl-bar { fill: currentColor; fill-opacity: .45; stroke: currentColor; stroke-opacity: 1; stroke-width: 1.2; transform-box: fill-box; transform-origin: left center; transform: scaleX(0); animation-name: pl-bar; animation-delay: calc(var(--i) * .26s); }
+pl-loader .pl-dep { stroke-opacity: 1; stroke-width: 1.2; animation-name: pl-dep; animation-delay: calc(var(--i) * .26s); }
+
+@keyframes pl-gantt { 0%, 36% { opacity: 0; } 40%, 86% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes pl-fade { 0%, 86% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes pl-sheet-draw { 0% { stroke-dashoffset: 1; } 16%, 100% { stroke-dashoffset: 0; } }
+@keyframes pl-sig-draw { 0%, 12% { stroke-dashoffset: 1; } 22%, 100% { stroke-dashoffset: 0; } }
+@keyframes pl-line { 0%, 6% { transform: scaleX(0); } 16%, 100% { transform: scaleX(1); } }
+@keyframes pl-page { 0%, 22% { opacity: 0; transform: translate(-8px, 6px); } 30%, 100% { opacity: 1; transform: none; } }
+@keyframes pl-page-3 { 0%, 28% { opacity: 0; transform: translate(-16px, 12px); } 38%, 100% { opacity: 1; transform: none; } }
+@keyframes pl-tframe { 0%, 38% { stroke-dashoffset: 1; } 50%, 100% { stroke-dashoffset: 0; } }
+@keyframes pl-head { 0%, 46% { transform: scaleX(0); } 52%, 100% { transform: scaleX(1); } }
+@keyframes pl-bar { 0%, 52% { transform: scaleX(0); } 62%, 100% { transform: scaleX(1); } }
+@keyframes pl-dep { 0%, 58% { stroke-dashoffset: 1; } 66%, 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  pl-loader svg * { animation: none !important; }
+  pl-loader .pl-draw { stroke-dashoffset: 0; }
+  pl-loader .pl-line, pl-loader .pl-bar { transform: none; }
+  pl-loader .pl-page { opacity: 1; }
+  pl-loader svg > g { animation: pl-pulse 1.6s ease-in-out infinite alternate !important; }
+}
+@keyframes pl-pulse { to { opacity: .5; } }
