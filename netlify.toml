@@ -36,6 +36,19 @@
   status = 301
   force = true
 
+# Client decks live on the platform host. The same path on the portfolio domain forwards there.
+[[redirects]]
+  from = "https://andrewdaniels.design/lithary-nav/*"
+  to = "https://platform.andrewdaniels.design/lithary-nav/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.andrewdaniels.design/lithary-nav/*"
+  to = "https://platform.andrewdaniels.design/lithary-nav/:splat"
+  status = 301
+  force = true
+
 # platform.andrewdaniels.design opens the dashboard
 [[redirects]]
   from = "https://platform.andrewdaniels.design/"
@@ -145,6 +158,13 @@
 
 [[headers]]
   for = "/proposal/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+
+# Client deck: keep it out of search engines
+[[headers]]
+  for = "/lithary-nav/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
     Referrer-Policy = "no-referrer"
