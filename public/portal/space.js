@@ -401,8 +401,8 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     fill(avatarsEl, ...shown.map((x) => h('span', { class: 'av' }, initials(x))), m.length > 3 ? h('span', { class: 'av more' }, `+${m.length - 3}`) : null);
   }
   avatars();
-  const proposalsWithTimeline = d.documents.filter((x) => x.kind === 'proposal' && x.timeline?.length);
-  const importIt = () => importPhases(proposalsWithTimeline);
+  const canImport = editable && !!api?.importItem;
+  const importIt = () => importDialog();
   const meta = h('p', { class: 'sp-meta-line' });
   function drawMeta() {
     const t = today();
@@ -413,7 +413,7 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
   }
   drawMeta();
   const actions = h('div', { class: 'sp-actions' },
-    editable && proposalsWithTimeline.length ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import phases from the proposal' }) : null,
+    canImport ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import a proposal or document' }) : null,
     editable ? pbtn('Add phase', { style: 'neutral', lead: 'calendarPlus', onclick: startAddPhase }) : null,
     editable ? h('span', { class: 'sp-vsep', 'aria-hidden': 'true' }) : null,
     avatarsEl,
@@ -423,7 +423,7 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     const items = [
       ...(editable ? [{ icon: 'userPlus', label: 'Invite people', onclick: () => inviteModal() },
         { icon: 'calendarPlus', label: 'Add phase', onclick: startAddPhase },
-        proposalsWithTimeline.length ? { icon: 'download', label: 'Import from proposal', onclick: importIt } : null] : []),
+        canImport ? { icon: 'download', label: 'Import a proposal or document', onclick: importIt } : null] : []),
       ...menu,
       { icon: 'moon', label: themeLabel(), onclick: () => document.querySelector('.theme-toggle')?.click() },
     ].filter(Boolean);
@@ -530,15 +530,45 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     });
   }
 
-  async function importPhases(props) {
-    const p = props.find((x) => x.status === 'accepted') || props[0];
-    const label = props.length > 1 ? `from "${p.title}"` : '';
-    if (d.phases.length && !confirm(`Replace the current timeline with the phases ${label || 'from the proposal'}?`)) return;
-    try {
-      const out = await api.importPhases(p.id);
-      d.phases.splice(0, d.phases.length, ...out.phases);
-      g.update(d.phases); phaseList(); drawMeta(); changed();
-    } catch (e) { alert(e.message); }
+  // Import: pick any proposal or signing document. It links to this client, its contact joins the team,
+  // an unnamed client takes the company's name, and a proposal's timeline becomes the phases.
+  async function importDialog() {
+    const list = h('div', { class: 'imp-list', role: 'radiogroup', 'aria-label': 'Proposals and documents' }, h('p', { class: 'muted' }, 'Loading…'));
+    const search = h('input', { type: 'search', class: 'sd-field imp-search', placeholder: 'Search by title, client or email', 'aria-label': 'Search' });
+    let items = [], picked = null;
+    const dlg = sdDialog({
+      eyebrow: 'Import', title: 'Bring in a proposal or document',
+      body: h('div', {}, search, list,
+        h('p', { class: 'sd-hint' }, 'It links to this client and its contact joins the team. A proposal\u2019s timeline becomes the phases.')),
+      primary: { label: 'Import', icon: 'download', busy: 'Importing\u2026', run: async () => {
+        const it = items.find((x) => x.id === picked);
+        if (!it) { dlg.err.textContent = 'Pick a proposal or document.'; return false; }
+        if (it.phases && d.phases.length && !confirm(`Replace the current timeline with the ${plural(it.phases, 'phase')} from "${it.title}"?`)) return false;
+        const out = await api.importItem(it.kind, it.id);
+        Object.assign(d, { members: out.client.members, documents: out.client.documents, proposalIds: out.client.proposalIds, docIds: out.client.docIds });
+        if (out.phases.length) { d.phases.splice(0, d.phases.length, ...out.phases); g.update(d.phases); }
+        phaseList(); fileList(); teamList(); avatars(); drawMeta(); drawTabs(); changed();
+      } },
+    });
+    const status = (x) => ({ accepted: 'Accepted', completed: 'Signed', sent: 'Sent', viewed: 'Viewed', draft: 'Draft', declined: 'Declined' }[x.status] || x.status || '');
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const shown = items.filter((x) => !q || [x.title, x.who.name, x.who.email, x.who.company].join(' ').toLowerCase().includes(q));
+      fill(list, shown.length ? shown.map((x) => {
+        const here = x.client && x.client.id === d.id;
+        const radio = h('input', { type: 'radio', name: 'imp', value: x.id, checked: x.id === picked, onchange: () => { picked = x.id; dlg.err.textContent = ''; } });
+        return h('label', { class: `imp-row${x.id === picked ? ' on' : ''}` }, radio,
+          h('span', { class: 'imp-icon' }, icon(x.kind === 'proposal' ? 'file' : 'edit', 18)),
+          h('span', { class: 'imp-main' }, h('strong', {}, x.title || 'Untitled'),
+            h('span', { class: 'small' }, [x.kind === 'proposal' ? 'Proposal' : 'Document', status(x), x.who.company || x.who.name || x.who.email,
+              x.phases ? plural(x.phases, 'phase') : ''].filter(Boolean).join(' \u00b7 '))),
+          h('span', { class: 'imp-tag small' }, here ? 'Linked here' : x.client ? x.client.name : ''));
+      }) : h('p', { class: 'muted' }, items.length ? 'Nothing matches that search.' : 'No proposals or documents yet.'));
+    };
+    list.addEventListener('change', () => { for (const r of list.querySelectorAll('.imp-row')) r.classList.toggle('on', r.querySelector('input').checked); });
+    search.addEventListener('input', draw);
+    try { items = await api.importable(); draw(); } catch (e) { fill(list, h('p', { class: 'msg err' }, e.message)); }
+    search.focus();
   }
 
   // ---------- layout ----------

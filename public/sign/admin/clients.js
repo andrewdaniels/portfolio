@@ -79,6 +79,16 @@ export async function clientPage(id) {
     },
     deleteFiles: (path) => capi('delete-files', { method: 'POST', body: JSON.stringify({ id: data.id, path }) }),
     invite: async (emails, message = "") => { await saving; await needId(); await capi('client', { method: 'POST', body: JSON.stringify(data) }); return capi('invite', { method: 'POST', body: JSON.stringify({ id: data.id, emails, message }) }); },
+    importable: () => capi('importable', { headers: {} }),
+    importItem: async (kind, itemId) => {
+      await saving;
+      if (!data.name.trim()) data.name = 'New client';
+      await needId();
+      await capi('client', { method: 'POST', body: JSON.stringify(data) });
+      const out = await capi('import', { method: 'POST', body: JSON.stringify({ id: data.id, kind, itemId }) });
+      if (out.client.name && out.client.name !== data.name) { data.name = out.client.name; name.value = data.name; }
+      return out;
+    },
     importPhases: (proposalId) => capi('import-phases', { method: 'POST', body: JSON.stringify({ id: data.id, proposalId }) }),
   };
 

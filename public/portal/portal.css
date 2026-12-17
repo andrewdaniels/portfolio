@@ -10,6 +10,7 @@
   /* Timeline */
   --g-neutral-tint: rgba(22,27,30,.05); --g-neutral: #b9c0cc;
   --g-info-tint: rgba(10,91,211,.1); --g-info: #0a5bd3;
+  --g-day: color-mix(in srgb, var(--line) 50%, transparent); --g-hover: color-mix(in srgb, var(--ink) 5%, transparent); --g-tip-sub: color-mix(in srgb, var(--on-ink) 62%, var(--ink));
   --g-ok-tint: rgba(38,141,118,.12); --g-ok: #268d76;
   --g-err-tint: rgba(250,78,62,.12); --g-err: #e5412f;
 }
@@ -80,10 +81,20 @@ body.wide .top { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px
 .gantt { position: relative; }
 .g-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .g-canvas { position: relative; min-height: 120px; }
-.g-head { position: relative; height: 30px; border-bottom: 1px solid var(--line); }
-.g-week { position: absolute; top: 6px; font-size: 12px; color: var(--soft); white-space: nowrap; padding-left: 6px; line-height: 18px; }
-.g-grid { position: absolute; top: 30px; bottom: 0; left: 0; pointer-events: none;
-  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-repeat: repeat-x; }
+.g-head { position: relative; height: 46px; border-bottom: 1px solid var(--line); }
+.g-month { position: absolute; top: 4px; padding-left: 6px; font-size: 11px; font-weight: 600; color: var(--soft); white-space: nowrap; line-height: 14px; }
+.g-day { position: absolute; top: 24px; text-align: center; font-size: 11px; font-weight: 500; line-height: 16px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.g-day.wk { top: 21px; font-size: 15px; font-weight: 700; line-height: 20px; color: var(--ink); }
+.g-day.now, .g-day.hover { color: var(--ink); font-weight: 700; }
+.g-head.dense .g-day:not(.wk):not(.now):not(.hover) { visibility: hidden; }
+.g-grid { position: absolute; top: 46px; bottom: 0; left: 0; pointer-events: none;
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to right, var(--g-day) 1px, transparent 1px); background-repeat: repeat-x; }
+.g-hover { position: absolute; top: 46px; bottom: 0; background: var(--g-hover); pointer-events: none; }
+.g-tip { position: absolute; top: 54px; transform: translateX(-50%); z-index: 4; display: grid; gap: 1px; padding: 8px 12px; border-radius: 8px;
+  background: var(--ink); color: var(--on-ink); white-space: nowrap; pointer-events: none; box-shadow: 0 6px 16px -4px rgba(0,0,0,.2); }
+.g-tip::before { content: ''; position: absolute; top: -5px; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom-color: var(--ink); }
+.g-tip-day { font-size: 11px; font-weight: 500; color: var(--g-tip-sub); }
+.g-tip strong { font-size: 13px; font-weight: 700; }
 .g-rows { position: relative; padding: 14px 0 16px; }
 .g-row { position: relative; height: 38px; }
 .g-row.tall { height: 58px; }
@@ -111,8 +122,8 @@ body.wide .top { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px
 .g-add { cursor: copy; height: 30px; }
 .g-ghost { position: absolute; top: 2px; height: 26px; border-radius: 7px; border: 1px dashed var(--pl-strong); opacity: 0; transition: opacity .15s; pointer-events: none; }
 .g-add:hover .g-ghost { opacity: 1; }
-.g-today { position: absolute; top: 12px; bottom: 0; width: 0; border-left: 2px solid var(--ink); margin-left: -1px; pointer-events: none; z-index: 3; }
-.g-today span { position: absolute; top: -6px; left: -22px; width: 44px; text-align: center; font-size: 11px; font-weight: 700; background: var(--ink); color: var(--on-ink); border-radius: 4px; padding: 1px 0; }
+.g-today { position: absolute; top: 46px; bottom: 0; width: 0; border-left: 2px solid var(--ink); margin-left: -1px; pointer-events: none; z-index: 3; }
+.g-today span { position: absolute; top: -46px; left: -22px; width: 44px; text-align: center; font-size: 11px; font-weight: 700; background: var(--ink); color: var(--on-ink); border-radius: 4px; padding: 1px 0; }
 .g-empty { margin: 8px var(--wrap-pad, 20px) 16px; }
 
 /* ---------- Work card + sidebar ---------- */
@@ -366,3 +377,17 @@ dialog.sd.sd-pop, dialog.sd.sd-pop .sd-body { overflow: visible; }
 }
 
 .bs-list .danger { color: var(--err); }
+
+/* Import picker */
+.imp-search { width: 100%; margin-bottom: 10px; }
+.imp-list { display: grid; gap: 4px; max-height: 340px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.imp-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.imp-row:hover { background: var(--hover); }
+.imp-row.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+.imp-row input { position: absolute; opacity: 0; pointer-events: none; }
+.imp-row:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.imp-icon { flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--pl-subtle); color: var(--soft); }
+.imp-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.imp-main strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-main .small { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-tag { flex: none; color: var(--faint); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
