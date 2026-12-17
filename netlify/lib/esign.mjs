@@ -147,7 +147,7 @@ export async function sendEmail({ to, subject, html, attachments, replyTo }) {
   const key = env('RESEND_API_KEY');
   if (!key && process.env.NETLIFY_DEV === 'true') {
     // Local `netlify dev` without a Resend key: print the email instead of sending it.
-    console.log(`\n[dev email] to: ${[].concat(to).join(', ')}\n[dev email] subject: ${subject}\n`);
+    console.log(`\n[dev email] to: ${[].concat(to).join(', ')}\n[dev email] subject: ${subject}\n${[...String(html || '').matchAll(/href="([^"]+)"/g)].map((m) => `[dev email] link: ${m[1]}`).join('\n')}\n`);
     return { id: 'dev' };
   }
   if (!key) throw new Error('RESEND_API_KEY is not set.');
