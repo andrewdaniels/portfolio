@@ -82,7 +82,7 @@ initClients({ app, pw: () => pw, copyTip: (t, b) => copyTip(t, b) });
 // Hash routes: #proposal/new, #proposal/<id>, #proposal/<id>/edit. Anything else is the dashboard.
 function route() {
   if (!pw) return lock();
-  document.body.classList.remove('locked');
+  document.body.classList.remove('locked', 'wide');
   signedIn(true); closeMenus(); clearFocus();
   window.scrollTo(0, 0);
   if (location.hash === '#doc/new') return editor();

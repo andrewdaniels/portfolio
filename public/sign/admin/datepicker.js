@@ -7,6 +7,13 @@ const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const parse = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(`${s}T12:00:00`) : null);
 const label = (s) => (parse(s) ? parse(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
+// Open upward when there's no room below but there is above.
+function flip(pop) {
+  pop.classList.remove('up');
+  const r = pop.getBoundingClientRect();
+  if (r.bottom > innerHeight - 8 && r.height + 16 < pop.parentElement.getBoundingClientRect().top) pop.classList.add('up');
+}
+
 export function datePicker(value = '', { placeholder = 'Pick a date' } = {}) {
   let current = value || '', draft = current;
   let view = parse(current) || new Date();
@@ -46,7 +53,7 @@ export function datePicker(value = '', { placeholder = 'Pick a date' } = {}) {
         h('button', { type: 'button', class: 'btn ghost sm', onclick: close }, 'Cancel'),
         h('button', { type: 'button', class: 'btn sm', onclick: () => { current = draft; showText(); close(); } }, 'Apply')));
   }
-  function open() { draft = current; view = parse(current) || new Date(); render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
+  function open() { draft = current; view = parse(current) || new Date(); render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
   function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
   const outside = (e) => { if (!wrap.contains(e.target)) close(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : close()));
@@ -91,7 +98,7 @@ export function timePicker(value = '', { placeholder = 'Pick a time', step = 15 
       if (target) list.scrollTop = target.offsetTop - list.clientHeight / 2 + target.clientHeight / 2;
     });
   }
-  function open() { render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
+  function open() { render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
   function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
   const outside = (e) => { if (!wrap.contains(e.target)) close(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : close()));

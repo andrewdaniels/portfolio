@@ -196,7 +196,7 @@ async function requestLink(req, context) {
 }
 
 /** Emails a one-time sign-in link. `invite` words it as an invitation from Andrew. */
-async function emailLink(origin, email, invite, clientName = '') {
+async function emailLink(origin, email, invite, clientName = '', note = '') {
   const token = newToken();
   await store().setJSON(`login/${sha256(token)}.json`, { email, exp: new Date(Date.now() + (invite ? 7 * 864e5 : 15 * 60_000)).toISOString() });
   const url = `${origin}/portal/?login=${token}`;
@@ -205,7 +205,7 @@ async function emailLink(origin, email, invite, clientName = '') {
     to: email, replyTo: env('ESIGN_SENDER_EMAIL') || undefined,
     subject: invite ? `${name} invited you to the ${clientName || 'project'} portal` : 'Your sign-in link',
     html: emailShell(invite
-      ? `<p>Hi,</p><p>${esc(name)} invited you to the project portal for <strong>${esc(clientName)}</strong>. It has the timeline, documents, meeting notes and files in one place.</p>${button(url, 'Open the portal')}<p style="color:#626669;font-size:13px">This link works once and expires in 7 days. After that, sign in with your email at ${esc(origin)}/portal/.</p>`
+      ? `<p>Hi,</p><p>${esc(name)} invited you to the project portal for <strong>${esc(clientName)}</strong>. It has the timeline, documents, meeting notes and files in one place.</p>${note ? `<p style="border-left:3px solid #e3e5e8;padding-left:12px;white-space:pre-line">${esc(note)}</p>` : ''}${button(url, 'Open the portal')}<p style="color:#626669;font-size:13px">This link works once and expires in 7 days. After that, sign in with your email at ${esc(origin)}/portal/.</p>`
       : `<p>Here's your link to sign in to the project portal.</p>${button(url, 'Sign in')}<p style="color:#626669;font-size:13px">It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.</p>`, origin),
   });
 }
@@ -319,7 +319,8 @@ async function adminInvite(req) {
   const targets = c.members.filter((m) => emails.includes(m.email));
   if (!targets.length) return fail('Add someone to the team first.');
   const origin = appOrigin(req);
-  for (const m of targets) { await emailLink(origin, m.email, true, c.name); m.invitedAt = new Date().toISOString(); }
+  const note = str(b.message, 1000);
+  for (const m of targets) { await emailLink(origin, m.email, true, c.name, note); m.invitedAt = new Date().toISOString(); }
   await saveClient(c);
   return json({ ok: true, invited: targets.map((m) => m.email), members: c.members });
 }

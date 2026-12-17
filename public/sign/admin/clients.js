@@ -75,7 +75,7 @@ export async function clientPage(id) {
       return out;
     },
     deleteFiles: (path) => capi('delete-files', { method: 'POST', body: JSON.stringify({ id: data.id, path }) }),
-    invite: async (emails) => { await saving; await needId(); await capi('client', { method: 'POST', body: JSON.stringify(data) }); return capi('invite', { method: 'POST', body: JSON.stringify({ id: data.id, emails }) }); },
+    invite: async (emails, message = "") => { await saving; await needId(); await capi('client', { method: 'POST', body: JSON.stringify(data) }); return capi('invite', { method: 'POST', body: JSON.stringify({ id: data.id, emails, message }) }); },
     importPhases: (proposalId) => capi('import-phases', { method: 'POST', body: JSON.stringify({ id: data.id, proposalId }) }),
   };
 
@@ -95,6 +95,7 @@ export async function clientPage(id) {
     ],
   });
   const space = projectSpace({ data, editable: true, onSave: save, api });
+  document.body.classList.add('wide');
   ctx.app.replaceChildren(h('div', { class: 'client-page' },
     h('div', { class: 'portal-title' }, name, state), space.el));
   if (!data.name) name.focus();
