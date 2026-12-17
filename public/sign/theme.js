@@ -16,11 +16,17 @@
       b.innerHTML = svg(MOON, 'moon') + svg(SUN, 'sun');
       b.addEventListener('click', function () {
         var next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-        root.dataset.theme = next;
-        try { localStorage.setItem('theme', next); } catch (e) {}
+        var apply = function () {
+          root.dataset.theme = next;
+          try { localStorage.setItem('theme', next); } catch (e) {}
+        };
+        if (window.pixelThemeSwitch) window.pixelThemeSwitch(b, apply, next === 'dark'); else apply();
       });
       slot.appendChild(b);
     });
   }
+  // Pixel transition between themes (shared with the portfolio).
+  var px = document.createElement('script'); px.src = '/theme-pixels.js'; px.async = true;
+  document.head.appendChild(px);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
