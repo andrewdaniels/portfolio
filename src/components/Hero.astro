@@ -2,312 +2,129 @@
 import site from '../data/site.json';
 import Icon from './Icon.astro';
 ---
-<div class="hero-wrap" data-active="0">
-<div class="story-bars" aria-hidden="true">{[0, 1, 2].map(() => <i><b></b></i>)}</div>
-<section class="hero" data-hot="" aria-label="Introduction">
+<section class="hero" aria-label="Introduction">
+  <div class="hero-card">
 
-  <!-- 1. Intro -->
-  <article class="tile t-intro iso-host" data-i="0">
-    <div class="tile-copy">
-      <p class="eyebrow">{site.intro.eyebrow}</p>
-      <h1 class="display">{site.intro.headline}</h1>
-      {site.intro.subhead && <p class="intro-sub">{site.intro.subhead}</p>}
-      <div class="more">
-        <p class="muted">{site.intro.body}</p>
+    <div class="hero-main">
+      <div class="hero-copy">
+        <span class="chip live">Open to fractional work</span>
+        <h1 class="display">{site.intro.headline}</h1>
+        {site.intro.subhead && <p class="intro-sub">{site.intro.subhead}</p>}
+        <p class="intro-body">{site.intro.body}</p>
         <div class="actions">
-          <button class="btn sm" data-open="about">More about me</button>
+          <button class="btn" data-open="contact">Let's talk <Icon name="arrow" size={16} /></button>
+          <button class="btn ghost" data-open="about">More about me</button>
         </div>
       </div>
+      {site.heroPhoto && <img class="intro-portrait" src={site.heroPhoto} alt="Andrew Daniels" width="971" height="1400" fetchpriority="high" />}
     </div>
-    {site.heroPhoto && <img class="intro-portrait" src={site.heroPhoto} alt="" width="971" height="1400" fetchpriority="high" />}
-    <div class:list={['intro-glyph', { 'has-photo': site.heroPhoto }]} aria-hidden="true">
-      <span>Design</span><span>Build</span><span>Ship</span>
-    </div>
-  </article>
 
-  <!-- 4. Past -->
-  <article class="tile t-past" data-i="1">
-    <a class="stretch" href="/work" aria-label="Past work"></a>
-    <div class="tile-copy">
-      <p class="eyebrow">Before this</p>
+    <a class="hero-stats" href="/work" aria-label="Past work">
       <div class="past-stats">
         <div><b>13<small>yrs</small></b><span>Leading Kaleo Design</span></div>
         <div><b>2.3<small>M</small></b><span>FlutterFlow users, from zero</span></div>
         <div><b>$30<small>M+</small></b><span>Raised at FlutterFlow</span></div>
       </div>
-    </div>
-    <div class="marquee" aria-hidden="true">
-      <div>{[...site.clients, ...site.clients].map((c) => <span>{c}</span>)}</div>
-    </div>
-    <span class="corner-go" aria-hidden="true"><Icon name="arrow" size={18} /></span>
-  </article>
+      <div class="marquee" aria-hidden="true">
+        <div>{[...site.clients, ...site.clients].map((c) => <span>{c}</span>)}</div>
+      </div>
+    </a>
 
-  <!-- 5. Contact -->
-  <article class="tile t-contact" data-i="2">
-    <div class="tile-copy">
-      <span class="chip live">Open to fractional work</span>
-    </div>
-    <div class="tile-copy contact-bottom">
-      <h2 class="contact-h">Have something in mind?</h2>
-      <button class="btn sm" data-open="contact">Let's talk <Icon name="arrow" size={14} /></button>
-      <p class="contact-note">{site.location} · Remote since {site.remoteSince}</p>
-    </div>
-  </article>
-
+  </div>
 </section>
-<div class="story-hint" aria-hidden="true">Tap to continue · Scroll for more</div>
-</div>
 
 <style>
-  .hero-wrap { position: relative; }
-  /* bento: the intro owns most of the space; stats strip below it; contact on the right */
-  .hero {
-    --cA: 1fr; --cC: .42fr;
-    --r1: 1fr; --r2: .36fr;
-    position: relative;
-    height: calc(100dvh - 16px);
-    min-height: 560px;
-    padding: 8px;
-    display: grid;
-    gap: 8px;
-    grid-template-columns: var(--cA) var(--cC);
-    grid-template-rows: var(--r1) var(--r2);
-    grid-template-areas:
-      'intro contact'
-      'past  contact';
-    transition: grid-template-columns .6s var(--ease), grid-template-rows .6s var(--ease);
-  }
-  .t-intro { grid-area: intro; }
-  .t-past { grid-area: past; }
-  .t-contact { grid-area: contact; }
-  /* hover: a gentle nudge, not a reshuffle */
-  .hero[data-hot='0'] { --r1: 1.08fr; }
-  .hero[data-hot='1'] { --r2: .44fr; }
-  .hero[data-hot='2'] { --cC: .48fr; }
-
-  .tile {
-    --mx: 50%; --my: 50%;
+  /* one container: copy on the left, portrait far right, stats along the bottom */
+  .hero { padding: 8px; }
+  .hero-card {
     position: relative; overflow: hidden; isolation: isolate;
+    height: calc(100dvh - 32px);
+    min-height: 600px; max-height: 980px;
+    display: flex; flex-direction: column;
     border-radius: var(--radius-inset);
-    background: var(--surface);
-    padding: clamp(20px, 2.2vw, 32px);
-    display: flex; flex-direction: column; justify-content: space-between;
-    transition: opacity .5s, filter .5s;
-    min-width: 0; min-height: 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
   }
-  .tile::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background: radial-gradient(520px circle at var(--mx) var(--my), var(--accent-soft), transparent 60%);
-    opacity: 0; transition: opacity .4s;
-  }
-  .tile:hover::before { opacity: 1; }
-  .hero[data-hot]:not([data-hot='']) .tile:not(:hover) { opacity: .88; }
-  .stretch { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
-  .tile-copy { position: relative; z-index: 2; max-width: 34rem; pointer-events: none; }
-  .tile-copy a, .tile-copy button { pointer-events: auto; }
-  .tile-copy > * + * { margin-top: 12px; }
-  .more {
-    display: grid; gap: 14px;
-    opacity: 0; translate: 0 10px; max-height: 0;
-    transition: opacity .4s, translate .6s var(--ease), max-height .6s var(--ease);
-  }
-  .tile:hover .more, .tile:focus-within .more { opacity: 1; translate: 0 0; max-height: 220px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .now-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse-a 2s infinite; }
-  @keyframes pulse-a { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-  /* intro */
-  .t-intro { background: var(--text); color: var(--bg); }
-  .t-intro .eyebrow { color: color-mix(in oklab, var(--bg) 55%, transparent); }
-  .t-intro .muted { color: color-mix(in oklab, var(--bg) 70%, transparent); }
-  .t-intro .chip { background: color-mix(in oklab, var(--bg) 12%, transparent); color: var(--bg); }
-  .t-intro .btn { background: var(--bg); color: var(--text); }
-  .t-intro .btn.ghost { background: transparent; color: var(--bg); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--bg) 30%, transparent); }
-  /* portrait: background already removed; edges fade into whatever color the tile is */
+  .hero-main {
+    position: relative; flex: 1; min-height: 0;
+    display: flex; align-items: center;
+    padding: clamp(28px, 4vw, 64px);
+  }
+  .hero-copy { position: relative; z-index: 2; max-width: min(58%, 42rem); display: grid; justify-items: start; }
+  .hero-copy h1 { font-size: clamp(36px, 4.4vw, 76px); max-width: 13ch; margin-top: 20px; }
+  .intro-sub {
+    margin-top: 14px;
+    font-family: var(--font-display); font-weight: 500;
+    font-size: clamp(20px, 2vw, 32px); letter-spacing: -.025em; line-height: 1.15;
+    color: var(--soft);
+  }
+  .intro-body { margin-top: 24px; max-width: 46ch; font-size: clamp(16px, 1.25vw, 19px); color: var(--soft); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+
+  /* portrait: background already removed; edges fade into the container */
   .intro-portrait {
     position: absolute; z-index: 0; right: 0; bottom: 0;
-    height: 100%; width: auto; max-width: 60%; object-fit: cover; object-position: left top;
+    height: 100%; width: auto; max-width: 52%; object-fit: cover; object-position: left top;
     pointer-events: none; user-select: none;
-    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 98%), linear-gradient(to right, transparent 0%, #000 22%);
-    -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, #000 58%, transparent 98%), linear-gradient(to right, transparent 0%, #000 22%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%), linear-gradient(to right, transparent 0%, #000 22%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, #000 62%, transparent 100%), linear-gradient(to right, transparent 0%, #000 22%);
     mask-composite: intersect;
     transition: transform 1.2s var(--ease);
   }
-  .t-intro:hover .intro-portrait { transform: translateX(-10px) scale(1.015); }
-  .intro-glyph.has-photo { display: none; }
-  .t-intro .tile-copy { max-width: min(58%, 40rem); }
-  .t-intro h1 { font-size: clamp(34px, 4.3vw, 76px); max-width: 13ch; }
-  .intro-sub { font-family: var(--font-display); font-weight: 500; font-size: clamp(20px, 2vw, 32px); letter-spacing: -.025em; line-height: 1.15; opacity: .7; }
-  .t-intro .tile-copy > .intro-sub { margin-top: 14px; }
-  .t-intro .more { opacity: 1; translate: 0 0; max-height: 260px; margin-top: 24px; max-width: 46ch; }
-  .t-intro .more .muted { font-size: clamp(16px, 1.3vw, 19px); }
-  .intro-glyph {
-    position: absolute; right: -2%; bottom: -6%; z-index: 0;
-    display: grid; text-align: right;
-    font-family: var(--font-display); font-weight: 900; letter-spacing: -.06em; line-height: .82;
-    font-size: clamp(56px, 7vw, 132px);
-    color: color-mix(in oklab, var(--bg) 9%, transparent);
-    transition: color .6s, translate .9s var(--ease);
+  .hero-card:hover .intro-portrait { transform: translateX(-8px) scale(1.01); }
+
+  /* stats strip under the copy and portrait */
+  .hero-stats {
+    position: relative; z-index: 2;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(24px, 4vw, 64px);
+    padding: clamp(18px, 2vw, 26px) clamp(28px, 4vw, 64px);
+    border-top: 1px solid var(--line);
+    transition: background-color .3s;
   }
-  .intro-glyph span { transition: translate .9s var(--ease); }
-  .t-intro:hover .intro-glyph { color: var(--accent); }
-  .t-intro:hover .intro-glyph span:nth-child(1) { translate: -24px 0; }
-  .t-intro:hover .intro-glyph span:nth-child(2) { translate: -12px 0; }
-  .t-intro:hover .intro-glyph { translate: 0 -8px; }
-
-
-
-  .t-past { justify-content: space-between; padding-bottom: 18px; }
-  .t-past .tile-copy > * + * { margin-top: 10px; }
-  .t-past .past-stats { display: grid; grid-template-columns: repeat(3, auto); gap: clamp(14px, 2vw, 32px); justify-content: start; }
+  .hero-stats:hover { background: var(--surface); }
+  .past-stats { display: grid; grid-template-columns: repeat(3, auto); gap: clamp(18px, 2.6vw, 44px); }
   .past-stats div { display: grid; }
-  .past-stats b { font-family: var(--font-display); font-size: clamp(28px, 2.9vw, 46px); letter-spacing: -.045em; line-height: 1; transition: color .4s; }
+  .past-stats b { font-family: var(--font-display); font-size: clamp(28px, 2.6vw, 42px); letter-spacing: -.045em; line-height: 1; }
   .past-stats b small { font-size: .45em; letter-spacing: -.02em; color: var(--soft); margin-left: 2px; }
-  .past-stats span { font-size: 13px; color: var(--soft); max-width: 14ch; line-height: 1.3; margin-top: 4px; }
-  .corner-go { position: absolute; top: 16px; right: 16px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); transition: transform .4s var(--ease), background-color .3s, color .3s; }
-  .t-past:hover .corner-go { background: var(--accent); color: var(--on-accent); transform: rotate(45deg); }
+  .past-stats span { font-size: 13px; color: var(--soft); max-width: 18ch; line-height: 1.3; margin-top: 6px; }
 
-  /* contact: neutral tile */
-  .t-contact { background: var(--surface-2); }
-  .t-contact::before { background: radial-gradient(420px circle at var(--mx) var(--my), color-mix(in oklab, var(--text) 7%, transparent), transparent 60%); }
-  .t-contact .chip { background: var(--bg); color: var(--soft); }
-  .contact-bottom { display: grid; gap: 14px; justify-items: start; }
-  .contact-bottom > * + * { margin-top: 0; }
-  .contact-h { font-size: clamp(26px, 2.6vw, 40px); letter-spacing: -.035em; line-height: 1.05; max-width: 9ch; }
-  .contact-note { font-size: 12px; color: var(--faint); font-family: var(--font-mono); letter-spacing: .02em; }
-  .t-past .marquee { margin-top: auto; }
   .marquee {
-    position: relative; z-index: 0; overflow: hidden; margin: 0 calc(-1 * clamp(20px, 2.4vw, 36px));
+    position: relative; overflow: hidden; min-width: 0;
     mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   }
   .marquee div { display: flex; gap: 36px; width: max-content; animation: marquee 40s linear infinite; }
-  .t-past:hover .marquee div { animation-duration: 16s; }
+  .hero-stats:hover .marquee div { animation-duration: 16s; }
   .marquee span { font-family: var(--font-display); font-weight: 700; font-size: clamp(15px, 1.25vw, 19px); letter-spacing: -.02em; color: var(--faint); white-space: nowrap; }
   @keyframes marquee { to { transform: translateX(-50%); } }
 
-  .story-bars, .story-hint { display: none; }
-
   @media (max-width: 1100px) and (min-width: 761px) {
-    .hero { --cC: .55fr; }
-    .t-past .past-stats { gap: 18px; }
+    .hero-stats { grid-template-columns: 1fr; gap: 16px; }
   }
 
-  /* ---------- mobile: the quadrants become stories ---------- */
+  /* ---------- mobile: stacked, portrait between the copy and the stats ---------- */
   @media (max-width: 760px) {
-    .hero {
-      height: calc(100dvh - 76px);
-      min-height: 0;
-      display: flex; gap: 0; padding: 8px;
-      overflow-x: auto; overflow-y: hidden;
-      scroll-snap-type: x mandatory;
-      scrollbar-width: none;
+    .hero { padding: 8px; }
+    .hero-card { height: auto; min-height: 0; max-height: none; }
+    .hero-main { flex-direction: column; align-items: stretch; padding: 28px 22px 0; }
+    .hero-copy { max-width: none; }
+    .hero-copy h1 { font-size: 40px; margin-top: 18px; }
+    .intro-sub { font-size: 21px; }
+    .intro-body { margin-top: 18px; font-size: 16px; }
+    .actions { margin-top: 24px; width: 100%; }
+    .actions .btn { flex: 1; }
+    .intro-portrait {
+      position: relative; right: auto; bottom: auto;
+      align-self: flex-end; margin: 8px -22px 0 0;
+      height: auto; width: 78%; max-width: 340px; max-height: 420px; object-fit: contain; object-position: right bottom;
+      -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%), linear-gradient(to right, transparent 0%, #000 30%);
+      mask-image: linear-gradient(to bottom, #000 70%, transparent 100%), linear-gradient(to right, transparent 0%, #000 30%);
     }
-    .hero::-webkit-scrollbar { display: none; }
-    .tile { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; padding: 56px 22px 28px; }
-    .tile + .tile { margin-left: 8px; }
-    .hero[data-hot] .tile:not(:hover) { opacity: 1; filter: none; }
-    .more { opacity: 1; translate: 0 0; max-height: none; }
-    .stretch { pointer-events: none; }
-    .t-intro { justify-content: flex-start; }
-    /* portrait: background already removed; edges fade into whatever color the tile is */
-  .intro-portrait {
-    position: absolute; z-index: 0; right: 0; bottom: 0;
-    height: 100%; width: auto; max-width: 60%; object-fit: cover; object-position: left top;
-    pointer-events: none; user-select: none;
-    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 98%), linear-gradient(to right, transparent 0%, #000 22%);
-    -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, #000 58%, transparent 98%), linear-gradient(to right, transparent 0%, #000 22%);
-    mask-composite: intersect;
-    transition: transform 1.2s var(--ease);
-  }
-  .t-intro:hover .intro-portrait { transform: translateX(-10px) scale(1.015); }
-  .intro-glyph.has-photo { display: none; }
-  .t-intro .tile-copy { max-width: min(58%, 40rem); }
-  .t-intro h1 { font-size: 40px; }
-      .t-past, .t-contact { justify-content: flex-start; gap: 32px; }
-    .t-past { background: radial-gradient(120% 70% at 15% 100%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%), var(--surface); }
-    .t-contact { background: radial-gradient(120% 70% at 85% 100%, color-mix(in oklab, var(--accent) 18%, transparent), transparent 70%), var(--surface-2); }
-    .contact-h { font-size: 44px; }
-    .contact-bottom { margin-top: auto; }
-    .corner-go { display: none; }
-    .t-past .past-stats { grid-template-columns: 1fr; gap: 22px; }
-    .past-stats b { font-size: 56px; }
-    .past-stats span { font-size: 14px; }
-    .marquee span { font-size: 20px; }
-    .story-bars {
-      display: flex; gap: 4px; position: absolute; z-index: 5; top: 22px; left: 30px; right: 30px; pointer-events: none;
-      color: var(--text); transition: color .3s;
-    }
-    .hero-wrap[data-active='0'] .story-bars, .hero-wrap[data-active='0'] .story-hint { color: var(--bg); }
-    .hero-wrap:not([data-active='0']) .story-hint { opacity: 0; }
-    .story-bars i { flex: 1; height: 3px; border-radius: 3px; background: color-mix(in oklab, currentColor 22%, transparent); overflow: hidden; }
-    .story-bars b { display: block; height: 100%; width: 0; background: currentColor; border-radius: 3px; }
-    .intro-glyph { font-size: 96px; right: -4%; bottom: -3%; }
-    .t-intro .tile-copy { max-width: none; }
-    .intro-portrait { height: 52%; max-width: 92%; right: -6%;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%), linear-gradient(to right, transparent 0%, #000 30%);
-      mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%), linear-gradient(to right, transparent 0%, #000 30%); }
-    .story-hint {
-      display: block; position: absolute; bottom: 18px; left: 0; right: 0; z-index: 5; pointer-events: none;
-      text-align: center; font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); opacity: .7;
-    }
+    .hero-stats { grid-template-columns: 1fr; gap: 18px; padding: 20px 22px 22px; }
+    .past-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .past-stats b { font-size: 30px; }
+    .past-stats span { font-size: 12px; }
+    .marquee { margin: 0 -22px; }
   }
 </style>
-
-<script>
-  const hero = document.querySelector<HTMLElement>('.hero');
-  if (hero) {
-    const tiles = [...hero.querySelectorAll<HTMLElement>('.tile')];
-    const mobile = matchMedia('(max-width: 760px)');
-
-    // desktop: hovered quadrant grows; spotlight follows the cursor
-    tiles.forEach((t) => {
-      t.addEventListener('pointerenter', () => { if (!mobile.matches) hero.dataset.hot = t.dataset.i!; });
-      t.addEventListener('pointermove', (e) => {
-        const r = t.getBoundingClientRect();
-        t.style.setProperty('--mx', `${e.clientX - r.left}px`);
-        t.style.setProperty('--my', `${e.clientY - r.top}px`);
-      });
-    });
-    hero.addEventListener('pointerleave', () => { hero.dataset.hot = ''; });
-
-    // mobile: stories
-    const wrap = hero.parentElement!;
-    const bars = [...wrap.querySelectorAll<HTMLElement>('.story-bars b')];
-    const DURATION = 6000;
-    let idx = 0, elapsed = 0, last = 0, paused = false, raf = 0;
-    const current = () => Math.round(hero.scrollLeft / hero.clientWidth);
-    const go = (i: number) => {
-      idx = (i + tiles.length) % tiles.length;
-      elapsed = 0;
-      hero.scrollTo({ left: idx * (hero.scrollWidth / tiles.length), behavior: 'smooth' });
-    };
-    const tick = (now: number) => {
-      if (!mobile.matches) { raf = 0; return; }
-      const dt = last ? now - last : 0; last = now;
-      if (!paused && !document.hidden) elapsed += dt;
-      if (elapsed >= DURATION) go(idx + 1);
-      wrap.dataset.active = String(idx);
-      bars.forEach((b, i) => (b.style.width = i < idx ? '100%' : i === idx ? `${Math.min(100, (elapsed / DURATION) * 100)}%` : '0%'));
-      raf = requestAnimationFrame(tick);
-    };
-    const start = () => { if (mobile.matches && !raf) { last = 0; raf = requestAnimationFrame(tick); } };
-    mobile.addEventListener('change', start);
-    start();
-
-    let scrollT = 0;
-    hero.addEventListener('scroll', () => {
-      clearTimeout(scrollT);
-      scrollT = window.setTimeout(() => { const c = current(); if (c !== idx) { idx = c; elapsed = 0; } }, 80);
-    }, { passive: true });
-    hero.addEventListener('pointerdown', () => { paused = true; });
-    window.addEventListener('pointerup', () => { paused = false; });
-    hero.addEventListener('click', (e) => {
-      if (!mobile.matches) return;
-      if ((e.target as HTMLElement).closest('a, button')) return;
-      const x = e.clientX - hero.getBoundingClientRect().left;
-      go(x < hero.clientWidth * 0.3 ? idx - 1 : idx + 1);
-    });
-    // stop the autoplay once the story is scrolled out of view
-    new IntersectionObserver(([en]) => { paused = !en.isIntersecting; }, { threshold: 0.4 }).observe(hero);
-  }
-</script>

@@ -209,7 +209,7 @@ html[data-theme='dark'] .theme-toggle .sun { display: block; }
   .menu-foot .row { display: flex; gap: 6px; }
   .pill-btn {
     display: inline-flex; align-items: center; gap: 8px;
-    height: 40px; padding: 0 14px; border-radius: 999px;
+    height: 40px; padding: 0 14px; border-radius: 8px;
     background: var(--on-page-hover); color: var(--on-page);
     font-size: 14px; font-weight: 500;
   }
@@ -249,21 +249,43 @@ h1, h2, h3 { text-wrap: balance;  font-family: var(--font-display); font-weight:
 .section-head .eyebrow { margin-bottom: 12px; }
 .rule { border: 0; border-top: 1px solid var(--line); margin: 0 clamp(20px, 3.5vw, 48px); }
 
-/* ------------------------------------------------------------- buttons */
-.btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 44px; padding: 0 18px; border-radius: 999px;
-  font-size: 15px; font-weight: 500; white-space: nowrap;
-  background: var(--text); color: var(--bg);
-  transition: transform .25s var(--ease-spring), background-color .2s, color .2s;
+/* ------------------------------------------------------------- buttons
+   From the Uncomn "buttons" spec in Figma (node 24817:2454): 8px radius, bold 16/24 label,
+   soft gradient fill, a 1px divider border, and the layered "Button/Primary" shadow.
+   Two fills: ink (dark gradient) and paper (light gradient).
+   Primary = ink in light mode, paper in dark mode. Secondary (.ghost) is the other one. */
+:root {
+  --btn-ink-bg: linear-gradient(165deg, #2c3238 5%, #14171a 48%, #141a1f 90%);
+  --btn-ink-fg: #ffffff;
+  --btn-ink-bd: #292f33;
+  --btn-paper-bg: linear-gradient(125deg, #f9fafc 38%, #e6e9ec 95%);
+  --btn-paper-fg: #161b1e;
+  --btn-paper-bd: #d5dae7;
+  --btn-shadow: 0 0 0 1px rgba(0, 0, 0, .08), 0 2px 4px rgba(0, 0, 0, .2),
+    inset 1px 1px 2px rgba(255, 255, 255, .24), inset 0 -2px 3px rgba(0, 0, 0, .25);
 }
-.btn:hover { transform: translateY(-1px); }
+.btn, html[data-theme='dark'] .btn.ghost {
+  --btn-bg: var(--btn-ink-bg); --btn-fg: var(--btn-ink-fg); --btn-bd: var(--btn-ink-bd);
+}
+.btn.ghost, html[data-theme='dark'] .btn {
+  --btn-bg: var(--btn-paper-bg); --btn-fg: var(--btn-paper-fg); --btn-bd: var(--btn-paper-bd);
+}
+.btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; padding: 0 20px; border-radius: 8px;
+  border: 1px solid var(--btn-bd);
+  background: var(--btn-bg); color: var(--btn-fg);
+  box-shadow: var(--btn-shadow);
+  font-size: 16px; font-weight: 700; line-height: 24px; letter-spacing: 0; white-space: nowrap;
+  transition: transform .25s var(--ease-spring), filter .2s, box-shadow .2s;
+}
+.btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.btn:active { transform: translateY(0); filter: brightness(.97); }
+.btn:focus-visible { border-radius: 8px; }
 .btn .icon { transition: transform .25s var(--ease); }
 .btn:hover .icon { transform: translate(2px, -2px); }
-.btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.btn.ghost:hover { background: var(--surface); }
-.btn.accent { background: var(--accent); color: var(--on-accent); }
-.btn.sm { height: 36px; padding: 0 14px; font-size: 14px; }
+.btn.sm { height: 40px; padding: 0 16px; font-size: 14px; line-height: 20px; }
 .link-arrow {
   display: inline-flex; align-items: center; gap: 6px;
   font-weight: 500; font-size: 15px; color: var(--text);
@@ -382,8 +404,8 @@ textarea.input { height: 120px; padding: 12px 14px; resize: vertical; }
 .footer-cal-fallback { place-self: center; display: inline-flex; align-items: center; gap: 8px; color: #f4f4f2; }
 @media (max-width: 900px) { .footer-grid { grid-template-columns: 1fr; } .footer-cal { min-height: 640px; } }
 .footer .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-.footer .btn { background: #f4f4f2; color: #101416; }
-.footer .btn.ghost { background: transparent; color: #f4f4f2; box-shadow: inset 0 0 0 1px rgba(244, 244, 242, .25); }
+.footer .btn { --btn-bg: var(--btn-paper-bg); --btn-fg: var(--btn-paper-fg); --btn-bd: var(--btn-paper-bd); }
+.footer .btn.ghost { --btn-bg: var(--btn-ink-bg); --btn-fg: var(--btn-ink-fg); --btn-bd: var(--btn-ink-bd); }
 .footer small { color: rgba(244, 244, 242, .5); font-size: 13px; }
 .footer .socials { display: flex; gap: 6px; }
 .footer .socials a { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(244, 244, 242, .08); }
