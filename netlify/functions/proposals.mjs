@@ -6,6 +6,7 @@
 import { getStore } from '@netlify/blobs';
 import { env, newId, newToken, safeEqual, esc, sendEmail, emailShell, button, createSignDoc, fmtDate } from '../lib/esign.mjs';
 import { buildSow, money } from '../lib/sow.mjs';
+import { appOrigin } from '../lib/origin.mjs';
 
 export const config = { path: '/api/proposals/*' };
 
@@ -214,7 +215,7 @@ async function comment(req, context) {
   const c = { id: newId(), section, text, at: new Date().toISOString(), author: admin ? 'sender' : 'client', name: admin ? p.sender.name : p.client.name, ...(parent ? { parent } : {}) };
   p.comments.push(c);
   await save(p);
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   const where = section === 'general' ? '' : ` on "${esc(sectionName(p, section))}"`;
   try {
     if (admin) {
@@ -267,7 +268,7 @@ async function accept(req, context) {
   p.events.push({ at: now, kind: 'accepted', label: `Accepted by ${name}`, ...who(req, context) });
   await save(p);
 
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   try {
     await sendEmail({
       to: `${p.sender.name} <${p.sender.email}>`, replyTo: p.client.email,
@@ -292,13 +293,13 @@ async function upsert(req, context) {
   if (p?.status === 'accepted') return fail('This proposal was accepted, so it can no longer change.', 409);
   if (p) {
     const changes = diff(p, data);
-    if (!changes.length) return json({ id: p.id, url: link(new URL(req.url).origin, p), status: p.status, changes });
+    if (!changes.length) return json({ id: p.id, url: link(appOrigin(req), p), status: p.status, changes });
     Object.assign(p, data, { updatedAt: now });
     p.events.push({ at: now, kind: 'edited', label: `${p.sender.name} updated the proposal`, detail: changes.join('. ') });
   }
   else p = { id: newId(), token: newToken(), status: 'draft', ...data, sender: sender(), comments: [], createdAt: now, events: [{ at: now, kind: 'created', label: 'Proposal created', ...who(req, context) }] };
   await save(p);
-  return json({ id: p.id, url: link(new URL(req.url).origin, p), status: p.status });
+  return json({ id: p.id, url: link(appOrigin(req), p), status: p.status });
 }
 
 async function send(req) {
@@ -317,7 +318,7 @@ async function send(req) {
     p.settings = { accept: s.accept !== false, comments: s.comments !== false, signature: s.accept !== false && s.signature !== false };
   }
   const opt = settings(p);
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   const total = p.pricing.items.reduce((n, i) => n + i.amount, 0);
   const can = [opt.comments && 'comment on any section', opt.accept && "accept it when you're ready"].filter(Boolean);
   for (const email of to) {
@@ -349,7 +350,7 @@ async function list(req) {
   const st = store();
   const { blobs } = await st.list();
   const all = (await Promise.all(blobs.filter((b) => /^[a-f0-9]{18}\.json$/.test(b.key)).map((b) => st.get(b.key, { type: 'json' })))).filter(Boolean);
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   // The latest few events per proposal feed the dashboard's activity column.
   return json(await Promise.all(all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (p) => ({
     id: p.id, title: p.title, client: p.client, status: p.status, createdAt: p.createdAt, sentAt: p.sentAt,
@@ -387,7 +388,7 @@ async function getOne(req, q) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
   }
-  return json({ ...publicView(p), templateId: p.templateId || '', url: link(new URL(req.url).origin, p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
+  return json({ ...publicView(p), templateId: p.templateId || '', url: link(appOrigin(req), p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
 }
 
 async function remove(req) {

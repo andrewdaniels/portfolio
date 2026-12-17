@@ -2,7 +2,7 @@
 // the whole flow: proposal → comments → accept → MSA + SOW → countersign → client signs.
 //
 //   npm run demo                         # local `netlify dev` (http://localhost:8888)
-//   npm run demo -- https://andrewdaniels.design
+//   npm run demo -- https://platform.andrewdaniels.design
 //
 // Reads ESIGN_ADMIN_PASSWORD and ESIGN_SENDER_EMAIL from the environment or .env.
 // The demo "client" email is your own ESIGN_SENDER_EMAIL, so nothing ever goes to a real client.

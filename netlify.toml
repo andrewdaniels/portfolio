@@ -5,6 +5,111 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# ── Proposal and signing app on platform.andrewdaniels.design ──────────────────────────────
+# Same Netlify site (and the same Blobs stores) as the portfolio; platform.andrewdaniels.design is a
+# domain alias. These rules only match those hosts, so localhost and deploy previews are unaffected.
+# force = true because the files exist on both hosts.
+
+# Old links on the portfolio domain (emails already sent, bookmarks) → platform. Query strings
+# (?p=…&t=…, ?d=…&t=…) carry over automatically; #hash fragments are kept by the browser.
+[[redirects]]
+  from = "https://andrewdaniels.design/sign/*"
+  to = "https://platform.andrewdaniels.design/sign/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://andrewdaniels.design/proposal/*"
+  to = "https://platform.andrewdaniels.design/proposal/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.andrewdaniels.design/sign/*"
+  to = "https://platform.andrewdaniels.design/sign/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.andrewdaniels.design/proposal/*"
+  to = "https://platform.andrewdaniels.design/proposal/:splat"
+  status = 301
+  force = true
+
+# platform.andrewdaniels.design opens the dashboard
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/"
+  to = "https://platform.andrewdaniels.design/sign/admin/"
+  status = 302
+  force = true
+
+# Portfolio pages don't live on the platform host: send them to the portfolio
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/about"
+  to = "https://andrewdaniels.design/about"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/contact"
+  to = "https://andrewdaniels.design/contact"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/work"
+  to = "https://andrewdaniels.design/work"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/feed"
+  to = "https://andrewdaniels.design/feed"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/testimonials"
+  to = "https://andrewdaniels.design/testimonials"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/rss.xml"
+  to = "https://andrewdaniels.design/rss.xml"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/project"
+  to = "https://andrewdaniels.design/project"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/projects"
+  to = "https://andrewdaniels.design/projects"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/projects/*"
+  to = "https://andrewdaniels.design/projects/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/blog"
+  to = "https://andrewdaniels.design/blog"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://platform.andrewdaniels.design/blog/*"
+  to = "https://andrewdaniels.design/blog/:splat"
+  status = 301
+  force = true
+
 # Old Webflow URLs → new routes (case-study URLs /projects/:slug are unchanged)
 [[redirects]]
   from = "/project"
