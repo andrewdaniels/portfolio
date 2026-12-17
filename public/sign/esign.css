@@ -500,7 +500,7 @@ html[data-theme='dark'] .theme-toggle .sun { display: block; }
 .dp-btn:hover { border-color: var(--line-strong); }
 .dp-btn.empty { color: var(--soft); }
 .dp-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.dp-pop { position: absolute; z-index: 40; left: 0; top: calc(100% + 8px); width: 340px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 64px -16px var(--shadow-2), 0 2px 6px var(--shadow-1); padding: 16px 16px 12px; }
+.dp-pop { position: absolute; z-index: 40; left: 0; top: calc(100% + 8px); width: 400px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 64px -16px var(--shadow-2), 0 2px 6px var(--shadow-1); padding: 16px 16px 12px; }
 .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .dp-head strong { font-size: 16px; }
 .dp-nav { appearance: none; background: none; border: 0; width: 32px; height: 32px; border-radius: 50%; font-size: 20px; line-height: 1; color: var(--soft); cursor: pointer; }
@@ -516,6 +516,8 @@ html[data-theme='dark'] .theme-toggle .sun { display: block; }
 .dp-sel { font-size: 13px; font-weight: 600; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
 .dp-spacer { flex: 1; }
 .dp-pop.up { top: auto; bottom: calc(100% + 8px); }
+@media (min-width: 761px) { .dp-pop:not(.tp-pop) .dp-foot { flex-wrap: nowrap; } }
+.dp-pop.float { position: fixed; z-index: 1000; bottom: auto; }
 
 @media (max-width: 760px) {
   .sheet { border-radius: 14px; }

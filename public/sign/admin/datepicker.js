@@ -8,10 +8,31 @@ const parse = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(`${s}T12:00
 const label = (s) => (parse(s) ? parse(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
 // Open upward when there's no room below but there is above.
+// Open the popover below its button, or above when there is no room. Inside a
+// container that clips (a scrolling table, a card), it floats over the page
+// with fixed positioning so the whole calendar stays visible.
+function clipped(el) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX !== 'visible' || s.overflowY !== 'visible') return true;
+  }
+  return false;
+}
 function flip(pop) {
-  pop.classList.remove('up');
+  pop.classList.remove('up', 'float');
+  pop.style.left = pop.style.top = '';
+  const anchor = pop.parentElement.getBoundingClientRect();
+  if (!matchMedia('(max-width: 760px)').matches && !pop.closest('dialog') && clipped(pop.parentElement)) {
+    pop.classList.add('float');
+    const r = pop.getBoundingClientRect();
+    const below = anchor.bottom + 8, above = anchor.top - 8 - r.height;
+    const top = below + r.height > innerHeight - 8 && above > 8 ? above : Math.max(8, Math.min(below, innerHeight - 8 - r.height));
+    pop.style.top = `${top}px`;
+    pop.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - 8 - r.width))}px`;
+    return;
+  }
   const r = pop.getBoundingClientRect();
-  if (r.bottom > innerHeight - 8 && r.height + 16 < pop.parentElement.getBoundingClientRect().top) pop.classList.add('up');
+  if (r.bottom > innerHeight - 8 && r.height + 16 < anchor.top) pop.classList.add('up');
 }
 
 export function datePicker(value = '', { placeholder = 'Pick a date' } = {}) {
@@ -53,8 +74,9 @@ export function datePicker(value = '', { placeholder = 'Pick a date' } = {}) {
         h('button', { type: 'button', class: 'btn ghost sm', onclick: close }, 'Cancel'),
         h('button', { type: 'button', class: 'btn sm', onclick: () => { current = draft; showText(); close(); } }, 'Apply')));
   }
-  function open() { draft = current; view = parse(current) || new Date(); render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
-  function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
+  function open() { draft = current; view = parse(current) || new Date(); render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); addEventListener('scroll', moved, true); addEventListener('resize', moved); }
+  function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); removeEventListener('scroll', moved, true); removeEventListener('resize', moved); }
+  const moved = (e) => { if (!pop.hidden && pop.classList.contains('float') && !pop.contains(e.target)) flip(pop); };
   const outside = (e) => { if (!wrap.contains(e.target)) close(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : close()));
   wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } });
@@ -98,8 +120,9 @@ export function timePicker(value = '', { placeholder = 'Pick a time', step = 15 
       if (target) list.scrollTop = target.offsetTop - list.clientHeight / 2 + target.clientHeight / 2;
     });
   }
-  function open() { render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
-  function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
+  function open() { render(); pop.hidden = false; flip(pop); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); addEventListener('scroll', moved, true); addEventListener('resize', moved); }
+  function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); removeEventListener('scroll', moved, true); removeEventListener('resize', moved); }
+  const moved = (e) => { if (!pop.hidden && pop.classList.contains('float') && !pop.contains(e.target)) flip(pop); };
   const outside = (e) => { if (!wrap.contains(e.target)) close(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : close()));
   wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } });
