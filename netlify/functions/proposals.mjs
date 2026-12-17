@@ -445,7 +445,7 @@ async function inquiry(req, context) {
       })),
       pricing: {
         currency: 'USD',
-        items: [{ item: `${pkg.name} · ${scope.label}, ${pkg.length}`, detail: pkg.priceMax ? `Package range ${price}. Set the final price after the intro call.` : pkg.blurb, amount: pkg.price }],
+        items: [{ item: `${pkg.name} · ${scope.label}, ${pkg.length}`, detail: `Estimate from the ${price} package. Set the final price after the intro call.`, amount: pkg.price }],
         terms: '50% to start, 50% on delivery.',
       },
       validUntil: isoDay(valid),

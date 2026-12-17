@@ -20,7 +20,7 @@ const calLink = 'https://cal.com/andrew-daniels-design/30min';
     <div tabindex="-1" autofocus class="sheet-body">
       <div class="inq-form-view">
         <h2 id="contact-title" class="h-md">Pick a package. We'll ship it.</h2>
-        <p class="muted inq-lede">Fixed price, fixed timeline. Tell me what you're building and I'll get back to you within 24 hours.</p>
+        <p class="muted inq-lede">Clear packages, clear timelines. Tell me what you're building and I'll get back to you within 24 hours.</p>
 
         <form name="contact" method="POST" data-netlify="true" netlify-honeypot="company-url" class="contact-form">
           <input type="hidden" name="form-name" value="contact" />
@@ -56,6 +56,7 @@ const calLink = 'https://cal.com/andrew-daniels-design/30min';
               ))}
             </div>
             <p class="inq-when" aria-live="polite"></p>
+            <p class="inq-note">Prices are estimates and depend on the work you need done. Have a different budget? Let's chat about it.</p>
           </fieldset>
 
           <div class="inq-grid">
@@ -81,14 +82,14 @@ const calLink = 'https://cal.com/andrew-daniels-design/30min';
           <p class="inq-copy">Andrew will review your inquiry and get back to you within 24 hours. Here's what your project could look like.</p>
           <div class="inq-summary">
             <div><span class="inq-k">Package</span><strong data-pkg></strong><span class="inq-sub" data-scope-label></span></div>
-            <div><span class="inq-k">Investment</span><strong data-price></strong><span class="inq-sub" data-length></span></div>
+            <div><span class="inq-k">Estimate</span><strong data-price></strong><span class="inq-sub" data-length></span></div>
             <div><span class="inq-k">Earliest start</span><strong data-start></strong><span class="inq-sub" data-end></span></div>
           </div>
           <div class="gantt" aria-label="Projected timeline">
             <div class="gantt-head" data-head></div>
             <ol class="gantt-rows" data-rows></ol>
           </div>
-          <p class="inq-foot">Dates are a projection, starting three days from today. Andrew will confirm the start date when replying.</p>
+          <p class="inq-foot">Prices and dates are estimates, starting three days from today. They depend on the work you need, and Andrew is happy to talk budget when replying.</p>
         </article>
         <div class="inq-actions">
           <a class="btn" href={calLink} target="_blank" rel="noopener">Book an intro call <Icon name="arrow" size={16} /></a>
@@ -136,6 +137,7 @@ const calLink = 'https://cal.com/andrew-daniels-design/30min';
   .pkg-incl { list-style: none; padding: 10px 0 0; margin-top: 4px; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 13px; line-height: 1.35; }
   .pkg-incl li { display: flex; gap: 6px; align-items: flex-start; }
   .pkg-incl .icon { flex: none; margin-top: 1px; color: var(--soft); }
+  .inq-note { margin-top: 4px; font-size: 13px; color: var(--faint); }
   .inq-when { margin-top: 12px; font-size: 14px; color: var(--soft); min-height: 1.5em; }
   .inq-when strong { color: var(--text); font-weight: 500; }
 
@@ -292,7 +294,7 @@ const calLink = 'https://cal.com/andrew-daniels-design/30min';
       $('[data-pkg]').textContent = p.name;
       $('[data-scope-label]').textContent = `${scopeLabel} · ${p.length}`;
       $('[data-price]').textContent = priceLabel(p);
-      $('[data-length]').textContent = p.priceMax ? 'Final price set after scoping' : 'Fixed price';
+      $('[data-length]').textContent = 'Open to chat about budget';
       $('[data-start]').textContent = day(start);
       $('[data-end]').textContent = `${p.scope === 'build' ? 'Live' : 'Handoff'} by ${day(end)}`;
 

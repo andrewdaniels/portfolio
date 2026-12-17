@@ -73,9 +73,8 @@ export const PACKAGES = [
     ],
   },
   {
-    // Placeholder price: Andrew hasn't set the design-only month yet.
     id: 'design-1m', scope: 'design', length: '1 month', days: 20, name: 'Design partner',
-    price: 8000, priceMax: 10000,
+    price: 7000,
     blurb: 'A full month of full-time product design: research, a complete design system and every flow.',
     includes: ['Full-time, dedicated to your product', 'Research and a complete design system', 'Every flow, prototyped and documented'],
     phases: [
