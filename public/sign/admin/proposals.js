@@ -1,3 +1,4 @@
+import { loader } from '/sign/loader.js';
 // Dashboard screens for proposals: the editor (new or edit) and the detail view.
 import { h } from '/sign/esign.js';
 import { datePicker } from '/sign/admin/datepicker.js';
@@ -83,7 +84,7 @@ async function previewAgreement(id, btn) {
 
 // ---------- Editor ----------
 export async function proposalEditor(id, preset, presetId = '', tplEdit = null) {
-  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  ctx.app.replaceChildren(loader());
   const isTpl = !!tplEdit; // editing a template itself, not a proposal
   let p = { title: '', subtitle: '', client: {}, intro: '', sections: [{ id: 's1', heading: 'Goals', body: '' }, { id: 's2', heading: 'Scope of work', body: '' }],
     timeline: [{ phase: '', duration: '', detail: '' }], pricing: { currency: 'USD', items: [{ item: '', detail: '', amount: '' }], terms: '50% due on signing, before work begins. 50% due on delivery of the final deliverables.' }, validUntil: '',
@@ -342,7 +343,7 @@ const tplToProposal = (t) => ({
 
 /** #template/<id> or #template/new: the proposal editor, in template mode. */
 export async function templateEditor(tid) {
-  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  ctx.app.replaceChildren(loader());
   let list;
   try { list = await loadTemplates(); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
   const t = tid === 'new' ? { id: '', name: '', blurb: '', sections: [{ heading: 'Goals', body: '' }, { heading: 'Scope of work', body: '' }] } : list.find((x) => x.id === tid);
@@ -353,7 +354,7 @@ export async function templateEditor(tid) {
 /** #templates: every template, with edit, duplicate and delete. */
 export async function templatesPage() {
   setFocus({ crumb: 'Templates', primary: { icon: 'plus', label: 'New template', onclick: () => (location.hash = '#template/new') } });
-  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  ctx.app.replaceChildren(loader());
   let list;
   try { list = await loadTemplates(); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
   const save = async (next) => { try { list = await storeTemplates(next); draw(); } catch (e) { alert(e.message); } };
@@ -385,7 +386,7 @@ let openSendFor = null;
 // A focus view: the proposal itself fills the page (as the client sees it, with comments and
 // activity on the right), and the actions live in the top bar.
 export async function proposalDetail(id) {
-  ctx.app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  ctx.app.replaceChildren(loader());
   let p;
   try { p = await papi(`get?id=${id}`, { headers: {} }); } catch (e) { return ctx.app.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
   const open = p.status !== 'accepted';
