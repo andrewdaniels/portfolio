@@ -161,7 +161,9 @@ while (q < quotes.length) tiles.push({ kind: 'quote', t: quotes[q++] });
   .cta .eyebrow { color: color-mix(in oklab, var(--bg) 55%, transparent); }
   .cta-head { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; max-width: 12ch; }
   .cta-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .cta .btn { background: var(--bg); color: var(--text); }
+  /* the CTA card is inverted, so its primary button takes the other theme's fill */
+  .cta .btn { --btn-bg: var(--btn-paper-bg); --btn-fg: var(--btn-paper-fg); --btn-bd: var(--btn-paper-bd); }
+  :global(html[data-theme='dark']) .cta .btn { --btn-bg: var(--btn-ink-bg); --btn-fg: var(--btn-ink-fg); --btn-bd: var(--btn-ink-bd); }
   .cta-link { font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
 
   @media (max-width: 1100px) {
