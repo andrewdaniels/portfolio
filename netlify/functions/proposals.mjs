@@ -6,6 +6,7 @@
 import { getStore } from '@netlify/blobs';
 import { env, newId, newToken, safeEqual, esc, sendEmail, emailShell, button, createSignDoc, fmtDate } from '../lib/esign.mjs';
 import { buildSow, money } from '../lib/sow.mjs';
+import { packageById, priceLabel, SCOPES, startDate, schedule } from '../lib/packages.mjs';
 import { appOrigin } from '../lib/origin.mjs';
 
 export const config = { path: '/api/proposals/*' };
@@ -157,6 +158,7 @@ const publicView = (p) => ({
   createdAt: p.createdAt, sentAt: p.sentAt, acceptedAt: p.acceptedAt, acceptedBy: p.acceptedBy,
   sender: { name: p.sender.name }, comments: p.comments, settings: settings(p),
 });
+
 
 // ---------- client ----------
 async function view(req, context, q) {
@@ -353,7 +355,7 @@ async function list(req) {
   const origin = appOrigin(req);
   // The latest few events per proposal feed the dashboard's activity column.
   return json(await Promise.all(all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (p) => ({
-    id: p.id, title: p.title, client: p.client, status: p.status, createdAt: p.createdAt, sentAt: p.sentAt,
+    id: p.id, title: p.title, client: p.client, status: p.status, source: p.source || '', createdAt: p.createdAt, sentAt: p.sentAt,
     acceptedAt: p.acceptedAt, comments: p.comments.length, signDocId: p.signDocId, url: link(origin, p),
     activity: (await activity(p, true)).slice(0, 12).map(({ at, kind, label }) => ({ at, kind, label })),
   }))));
@@ -388,7 +390,7 @@ async function getOne(req, q) {
     const d = await esignStore().get(`${p.signDocId}/meta.json`, { type: 'json' }).catch(() => null);
     if (d) signDoc = { id: d.id, token: d.token, title: d.title, status: d.status, emailedAt: d.emailedAt, completedAt: d.completedAt, signer: d.signer };
   }
-  return json({ ...publicView(p), templateId: p.templateId || '', url: link(appOrigin(req), p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
+  return json({ ...publicView(p), source: p.source || '', inquiry: p.inquiry, templateId: p.templateId || '', url: link(appOrigin(req), p), activity: await activity(p, true), signDoc, recipients: p.recipients || [p.client.email] });
 }
 
 async function remove(req) {
@@ -396,6 +398,84 @@ async function remove(req) {
   if (!validId(b.id)) return fail('Not found.', 404);
   await store().delete(`${b.id}.json`);
   return json({ ok: true });
+}
+
+// ---------- inquiries from the site's contact form ----------
+// A visitor picks a package and sends the form. That creates a draft proposal for them here
+// (client details, the package's timeline and price filled in) and emails Andrew a link to it.
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const shortDay = (d) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+async function inquiry(req, context) {
+  const b = await req.json().catch(() => null);
+  if (!b) return fail('Send the inquiry as JSON.');
+  if (str(b['company-url'], 200)) return json({ ok: true }); // honeypot: pretend it worked
+  const name = str(b.name, 120), email = str(b.email, 200).toLowerCase(), company = str(b.company, 160), message = str(b.message, 4000);
+  const pkg = packageById(str(b.package, 40));
+  if (!name) return fail('Add your name.');
+  if (!isEmail(email)) return fail('Add a valid email address.');
+  if (!pkg) return fail('Pick a package.');
+
+  // At most 5 inquiries an hour from one address.
+  const w = who(req, context);
+  const rateKey = `inquiry-rate/${(w.ip || 'unknown').replace(/[^\w.:-]/g, '')}`;
+  const hits = ((await store().get(rateKey, { type: 'json' }).catch(() => null)) || []).filter((t) => Date.now() - t < 3600_000);
+  if (hits.length >= 5) return fail('Too many inquiries from this connection. Please email hello@andrewdaniels.design instead.', 429);
+  await store().setJSON(rateKey, [...hits, Date.now()]);
+
+  // The start date the visitor saw, if it's sensible; otherwise work it out here.
+  const now = new Date();
+  let start = /^\d{4}-\d{2}-\d{2}$/.test(b.start || '') ? new Date(b.start + 'T00:00:00Z') : null;
+  if (!start || start - now < 0 || start - now > 8 * 864e5) start = startDate(now);
+  const phases = schedule(pkg, start);
+  const scope = SCOPES.find((s) => s.id === pkg.scope);
+  const price = priceLabel(pkg);
+  const valid = new Date(now); valid.setUTCDate(valid.getUTCDate() + 30);
+
+  let data;
+  try {
+    data = clean({
+      title: `${pkg.name} for ${company || name}`,
+      subtitle: pkg.blurb,
+      client: { name, email, company },
+      intro: message ? `From your inquiry:\n\n${message}` : '',
+      sections: [{ heading: "What's included", body: pkg.includes.map((i) => `- ${i}`).join('\n') }],
+      timeline: phases.map((ph) => ({
+        phase: ph.name,
+        duration: ph.from === ph.to ? `Day ${ph.from}` : `Days ${ph.from}–${ph.to}`,
+        detail: `${ph.detail} (${shortDay(ph.start)}${ph.from === ph.to ? '' : ` – ${shortDay(ph.end)}`})`,
+      })),
+      pricing: {
+        currency: 'USD',
+        items: [{ item: `${pkg.name} · ${scope.label}, ${pkg.length}`, detail: `Estimate from the ${price} package. Set the final price after the intro call.`, amount: pkg.price }],
+        terms: '50% to start, 50% on delivery.',
+      },
+      validUntil: isoDay(valid),
+    });
+  } catch (e) { return fail(e.message); }
+
+  const at = now.toISOString();
+  const p = {
+    id: newId(), token: newToken(), status: 'draft', ...data, sender: sender(), comments: [], createdAt: at,
+    source: 'inquiry',
+    inquiry: { scope: pkg.scope, package: pkg.id, price, start: isoDay(start), message, submittedAt: at },
+    events: [{ at, kind: 'created', label: 'Created from a website inquiry', detail: `${pkg.name} (${scope.label}, ${pkg.length}), ${price}`, ...w }],
+  };
+  await save(p);
+
+  const origin = appOrigin(req);
+  try {
+    await sendEmail({
+      to: `${p.sender.name} <${p.sender.email}>`, replyTo: `${name} <${email}>`,
+      subject: `New inquiry: ${company || name} · ${pkg.name}, ${price}`,
+      html: emailShell(`<p><strong>${esc(name)}</strong>${company ? ` (${esc(company)})` : ''} sent an inquiry from your site.</p>
+        <p><strong>${esc(pkg.name)}</strong> · ${esc(scope.label)}, ${esc(pkg.length)} · ${esc(price)}<br>
+        Earliest start: ${esc(shortDay(start))}<br>Email: <a href="mailto:${esc(email)}">${esc(email)}</a></p>
+        ${message ? `<p style="white-space:pre-wrap;padding:12px 14px;background:#f1f3f5;border-radius:8px">${esc(message)}</p>` : ''}
+        <p>A draft proposal with their details, the package's timeline and its price is waiting in your dashboard. They were told you'll reply within 24 hours.</p>
+        ${button(`${origin}/sign/admin/#proposal/${p.id}`, 'Open the draft proposal')}`, origin),
+    });
+  } catch (e) { console.error('Inquiry email failed:', e); }
+  return json({ ok: true, start: isoDay(start) });
 }
 
 /** Owner preview of the MSA + SOW this proposal would produce if accepted today. */
@@ -415,6 +495,7 @@ export default async (req, context) => {
     if (req.method === 'GET' && route === 'image') return await image(q);
     if (req.method === 'POST' && route === 'comment') return await comment(req, context);
     if (req.method === 'POST' && route === 'accept') return await accept(req, context);
+    if (req.method === 'POST' && route === 'inquiry') return await inquiry(req, context);
 
     if (env('ESIGN_ADMIN_PASSWORD').length < 12) return fail('ESIGN_ADMIN_PASSWORD is missing or too short on this deploy.', 503);
     if (!isAdmin(req)) return fail('Wrong password.', 401);
