@@ -11,6 +11,7 @@ import {
   env, sha256, newId, newToken, safeEqual, esc, FIELD_TYPES, CONSENT_TEXT, dataUrlToBytes, fmtDate,
   stampFields, appendCertificate, winAnsi, PDFDocument, sendEmail, emailShell, button,
 } from '../lib/esign.mjs';
+import { appOrigin } from '../lib/origin.mjs';
 
 export const config = { path: '/api/esign/*' };
 
@@ -129,7 +130,7 @@ async function create(req, context) {
   if (sigPng) { await st.set(`${meta.id}/sender-sig.png`, sigPng); meta.senderSignedAt = now; meta.senderSigVec = cleanSigVec(data.senderSignatureVec); }
   await saveMeta(meta);
 
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   if (data.emailSigner && !draft) {
     await emailSigner(origin, meta);
     meta.emailedAt = new Date().toISOString();
@@ -204,7 +205,7 @@ async function countersign(req, context) {
   meta.events.push({ at: now, label: `Signed by ${meta.sender.name} <${meta.sender.email}>`, ip, ua });
   await saveMeta(meta);
   if (body.emailSigner) {
-    await emailSigner(new URL(req.url).origin, meta);
+    await emailSigner(appOrigin(req), meta);
     meta.emailedAt = new Date().toISOString();
     meta.events.push({ at: meta.emailedAt, label: `Signing link emailed to ${meta.signer.email}` });
     await saveMeta(meta);
@@ -233,7 +234,7 @@ async function sendLink(req) {
   if (!meta) return fail('Not found.', 404);
   if (meta.status === 'draft') return fail('Add your signature first.');
   if (meta.status !== 'sent') return fail('Already signed.');
-  await emailSigner(new URL(req.url).origin, meta);
+  await emailSigner(appOrigin(req), meta);
   meta.emailedAt = new Date().toISOString();
   meta.events.push({ at: meta.emailedAt, label: `Signing link emailed to ${meta.signer.email}` });
   await saveMeta(meta);
@@ -349,7 +350,7 @@ async function sign(req, context) {
   await saveMeta(meta);
 
   // Email both parties the signed copy.
-  const origin = new URL(req.url).origin;
+  const origin = appOrigin(req);
   const link = signUrl(origin, meta);
   const attachments = [{ filename: fileName(meta, '-signed'), content: Buffer.from(signed).toString('base64') }];
   const footer = `<p style="color:#626669;font-size:12px">Signed ${esc(now)} UTC · Document ID ${esc(meta.id)}<br>SHA-256 of the signed PDF: <code>${esc(meta.signedHash)}</code></p>`;

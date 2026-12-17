@@ -38,7 +38,9 @@ npm run build    # outputs to dist/
 
 ## E-signature tool
 
-A small signing tool lives at `/sign/admin` (Andrew only, password-protected). Upload a PDF, drop signature, name, date and text fields on it, and get a private signing link for the client at `/sign/?d=…&t=…`. When the client signs, the signed PDF (with a certificate page holding the audit trail) is emailed to both of you.
+The proposal and signing app lives at **https://platform.andrewdaniels.design** (dashboard at `/sign/admin`, Andrew only, password-protected). It's the same Netlify site as the portfolio, with `platform.andrewdaniels.design` added as a domain alias, so it shares the Blobs stores and functions. `netlify.toml` sends old `andrewdaniels.design/sign/*` and `/proposal/*` links to the platform domain and portfolio pages on the platform domain back to the portfolio. Links in emails and API responses use `netlify/lib/origin.mjs` (set `APP_ORIGIN` to change the domain).
+
+A small signing tool: Upload a PDF, drop signature, name, date and text fields on it, and get a private signing link for the client at `/sign/?d=…&t=…`. When the client signs, the signed PDF (with a certificate page holding the audit trail) is emailed to both of you.
 
 - Code: `netlify/functions/esign.mjs` (API), `netlify/lib/esign.mjs` (PDF stamping, email), `public/sign/` (pages). Files are stored in Netlify Blobs (store `esign`).
 - Env vars (Netlify → Project configuration → Environment variables, scope Functions): `ESIGN_ADMIN_PASSWORD` (12+ characters), `ESIGN_SENDER_EMAIL` (your address), `RESEND_API_KEY`. Optional: `ESIGN_FROM_EMAIL` (default `Andrew Daniels Design <sign@mail.uncomn.co>`; must be on a domain verified in Resend) and `ESIGN_SENDER_NAME`.
@@ -73,4 +75,4 @@ No Netlify deploy needed. Functions, Blobs storage and the dashboard all run on 
 Local data lives in `.netlify/` and is separate from the live site. If your folder is linked to the Netlify
 project (`netlify link`), `netlify dev` also loads the live site's environment variables, including the Resend
 key, so emails would really send; values in `.env` take priority.
-`npm run demo -- https://andrewdaniels.design` creates the same demo on the live site as a draft.
+`npm run demo -- https://platform.andrewdaniels.design` creates the same demo on the live site as a draft.
