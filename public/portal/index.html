@@ -84,13 +84,15 @@ async function open(me) {
   let data;
   try { data = await api(`client?id=${id}`); }
   catch (e) { if (e.status === 401) return signIn('Your session ended. Sign in again.', true); app.replaceChildren(h('div', { class: 'msg err' }, e.message)); return; }
-  const space = projectSpace({
-    data, editable: false,
-    onToggleAction: (a) => api('action', { method: 'POST', body: JSON.stringify({ clientId: data.id, actionId: a.id, done: a.done }) }),
-  });
   const switcher = me.clients.length > 1 ? h('select', { class: 'client-switch', 'aria-label': 'Project', onchange: (e) => { try { localStorage.setItem('portal-client', e.target.value); } catch {} q.set('c', e.target.value); history.replaceState(null, '', `?${q}`); open(me); } },
     me.clients.map((c) => h('option', { value: c.id, selected: c.id === data.id }, c.name))) : null;
-  app.replaceChildren(h('div', { class: 'portal-title' }, h('h1', {}, data.name), switcher || ''), space.el);
+  const space = projectSpace({
+    data, editable: false,
+    title: h('div', { class: 'sp-name-row' }, h('h1', { class: 'sp-h1' }, data.name), switcher || ''),
+    menu: [{ icon: 'x', label: 'Sign out', onclick: () => out.click() }],
+    onToggleAction: (a) => api('action', { method: 'POST', body: JSON.stringify({ clientId: data.id, actionId: a.id, done: a.done }) }),
+  });
+  app.replaceChildren(space.el);
 }
 
 async function start() {

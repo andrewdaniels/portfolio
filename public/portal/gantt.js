@@ -12,9 +12,28 @@ const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const add = (s, n) => iso(parse(s) + n * DAY);
 const today = () => { const d = new Date(); return iso(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
 const fmt = (s, o) => new Date(parse(s)).toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+const PAD = 20; // room at both ends of the chart
+const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+/** upcoming | current | completed | overdue */
+export const stateOf = (p, t = today()) => p.status === 'done' ? 'completed' : p.end < t ? 'overdue' : p.status === 'active' || (p.start <= t && p.end >= t) ? 'current' : 'upcoming';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function metaOf(p, st, t) {
+  if (st === 'completed') return 'Done';
+  if (st === 'overdue') return `${plural(daysBetween(p.end, t), 'day')} over`;
+  if (st === 'current') return `${plural(Math.max(0, daysBetween(t, p.end)) + 1, 'day')} left`;
+  return plural(daysBetween(p.start, p.end) + 1, 'day');
+}
+const CAL = 'M21 10H3m13-8v4M8 2v4m-.2 16h8.4c1.68 0 2.52 0 3.162-.327a3 3 0 0 0 1.311-1.311C21 19.72 21 18.88 21 17.2V8.8c0-1.68 0-2.52-.327-3.162a3 3 0 0 0-1.311-1.311C18.72 4 17.88 4 16.2 4H7.8c-1.68 0-2.52 0-3.162.327a3 3 0 0 0-1.311 1.311C3 6.28 3 7.12 3 8.8v8.4c0 1.68 0 2.52.327 3.162a3 3 0 0 0 1.311 1.311C5.28 22 6.12 22 7.8 22Z';
+function calIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 12, height: 12, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', CAL); svg.append(path);
+  return svg;
+}
 const newId = () => Math.random().toString(16).slice(2, 11).padEnd(9, '0') + Date.now().toString(16).slice(-9);
 
 export function gantt({ phases = [], editable = false, onChange = () => {}, onOpen = () => {} }) {
+  // Phase bars: tinted by state (upcoming, current, completed, overdue), with handles at both ends.
   let list = phases; // the caller's array: edits here and in the phase panel stay in step
   const el = h('div', { class: `gantt${editable ? ' editable' : ''}` });
   const scroller = h('div', { class: 'g-scroll' });
@@ -32,38 +51,43 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
     while (new Date(parse(s)).getUTCDay() !== 1) s = add(s, -1);
     from = s;
     days = Math.max(28, Math.round((parse(hi) - parse(from)) / DAY) + 10);
-    const w = scroller.clientWidth || el.clientWidth || 800;
-    colW = Math.max(editable ? 22 : 16, Math.floor((w - 1) / days));
+    const w = (scroller.clientWidth || el.clientWidth || 800) - PAD * 2;
+    colW = Math.max(12, Math.floor((w - 1) / days));
   }
-  const x = (s) => Math.round((parse(s) - parse(from)) / DAY) * colW;
-  const dayAt = (px) => add(from, Math.max(0, Math.min(days - 1, Math.floor(px / colW))));
+  const x = (s) => Math.round((parse(s) - parse(from)) / DAY) * colW + PAD;
+  const dayAt = (px) => add(from, Math.max(0, Math.min(days - 1, Math.floor((px - PAD) / colW))));
 
   function draw() {
     range();
-    const width = days * colW, t = today();
+    const width = days * colW + PAD * 2, t = today();
     const head = h('div', { class: 'g-head', style: `width:${width}px` });
     for (let i = 0; i < days; i++) {
       const d = add(from, i), dt = new Date(parse(d));
-      if (dt.getUTCDay() === 1 || i === 0) head.append(h('span', { class: 'g-week', style: `left:${i * colW}px` },
+      if (dt.getUTCDay() === 1 || i === 0) head.append(h('span', { class: 'g-week', style: `left:${PAD + i * colW}px` },
         dt.getUTCDate() <= 7 || i === 0 ? fmt(d, { month: 'short', day: 'numeric' }) : fmt(d, { day: 'numeric' })));
     }
-    const grid = h('div', { class: 'g-grid', style: `width:${width}px;background-size:${colW * 7}px 100%;background-position:${0}px 0` });
+    const firstMon = (8 - new Date(parse(from)).getUTCDay()) % 7;
+    const grid = h('div', { class: 'g-grid', style: `width:${width}px;background-size:${colW * 7}px 100%;background-position:${PAD + firstMon * colW}px 0` });
     const rows = h('div', { class: 'g-rows', style: `width:${width}px` });
     const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     for (const p of sorted) {
-      const w = x(add(p.end, 1)) - x(p.start);
-      const bar = h('button', { type: 'button', class: `g-bar s-${p.status || 'planned'}`, style: `left:${x(p.start)}px;width:${Math.max(colW, w)}px`,
+      const w = Math.max(colW, x(add(p.end, 1)) - x(p.start));
+      const st = stateOf(p, t);
+      const bar = h('button', { type: 'button', class: `g-bar st-${st}${w < 150 ? ' tight' : ''}`, style: `left:${x(p.start)}px;width:${w}px`,
         title: `${p.name}: ${fmt(p.start, { month: 'short', day: 'numeric' })} – ${fmt(p.end, { month: 'short', day: 'numeric' })}` },
-        editable ? h('i', { class: 'g-grip l', 'aria-hidden': 'true' }) : null,
-        h('span', { class: 'g-label' }, p.name),
-        editable ? h('i', { class: 'g-grip r', 'aria-hidden': 'true' }) : null);
+        h('i', { class: 'g-grip l', 'aria-hidden': 'true' }),
+        h('span', { class: 'g-text' },
+          st === 'current' ? h('span', { class: 'g-eyebrow' }, 'Current') : null,
+          h('span', { class: 'g-label' }, p.name)),
+        h('span', { class: 'g-meta' }, calIcon(), metaOf(p, st, t)),
+        h('i', { class: 'g-grip r', 'aria-hidden': 'true' }));
       if (editable) bar.addEventListener('pointerdown', (e) => drag(e, p, bar));
       else bar.onclick = () => onOpen(p);
-      rows.append(h('div', { class: 'g-row' }, bar));
+      rows.append(h('div', { class: `g-row${st === 'current' ? ' tall' : ''}` }, bar));
     }
     if (editable) {
       const ghost = h('span', { class: 'g-ghost', 'aria-hidden': 'true' });
-      const addRow = h('div', { class: 'g-row g-add', title: 'Click a day to add a phase' }, ghost, h('span', { class: 'g-add-hint' }, 'Click a day to add a phase'));
+      const addRow = h('div', { class: 'g-row g-add', title: 'Click a day to add a phase' }, ghost);
       addRow.addEventListener('pointermove', (e) => { const d = dayAt(e.clientX - addRow.getBoundingClientRect().left); ghost.style.left = `${x(d)}px`; ghost.style.width = `${colW * 5}px`; });
       addRow.addEventListener('click', (e) => {
         const start = dayAt(e.clientX - addRow.getBoundingClientRect().left);
@@ -73,8 +97,10 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
       rows.append(addRow);
     }
     const now = parse(t) >= parse(from) && parse(t) < parse(from) + days * DAY
-      ? h('div', { class: 'g-today', style: `left:${x(t) + colW / 2}px`, title: 'Today' }, h('span', {}, 'Today')) : null;
+      ? h('div', { class: 'g-today', style: `left:${x(t) + Math.round(colW / 2)}px`, title: 'Today' }, h('span', {}, 'Today')) : null;
     scroller.replaceChildren(h('div', { class: 'g-canvas', style: `width:${width}px` }, head, grid, rows, now));
+    // On narrow screens the chart scrolls sideways: start with today in view.
+    if (now && !el._scrolled) { el._scrolled = true; requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, x(t) - scroller.clientWidth / 3); }); }
     empty.textContent = list.length ? '' : editable ? 'No phases yet. Click a day in the timeline to add one, or import them from a proposal.' : 'The timeline will appear here once the project is scheduled.';
     empty.hidden = !!list.length;
   }
@@ -84,6 +110,7 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
     if (e.button) return;
     e.preventDefault();
     const mode = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move';
+    if (e.target.closest('.g-grip')) e.stopPropagation();
     const x0 = e.clientX, s0 = p.start, e0 = p.end;
     let moved = false;
     bar.setPointerCapture(e.pointerId);
@@ -96,6 +123,7 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
       else p.end = add(e0, n) < s0 ? s0 : add(e0, n);
       bar.style.left = `${x(p.start)}px`;
       bar.style.width = `${Math.max(colW, x(add(p.end, 1)) - x(p.start))}px`;
+      bar.classList.toggle('tight', bar.offsetWidth < 150);
     };
     const up = () => {
       bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);

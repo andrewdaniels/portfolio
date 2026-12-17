@@ -89,7 +89,7 @@ function route() {
   const d = /^#doc\/([a-f0-9]{18})$/.exec(location.hash);
   if (d) return docDetail(d[1]);
   if (location.hash === '#templates') return templatesPage();
-  if (location.hash === '#clients') { tab = 'client'; return home(); }
+  if (location.hash === '#clients') { tab = 'all'; return home(); }
   const cm = /^#client\/(new|[a-f0-9]{18})$/.exec(location.hash);
   if (cm) return clientPage(cm[1]);
   const tm = /^#template\/(new|[\w-]{1,40})$/.exec(location.hash);
@@ -163,8 +163,8 @@ async function home() {
       who: d.signer.name, email: d.signer.email,
       pill: pill(docStatus(d), docTone(d)), extra: '' })),
   ].sort((a, b) => b.at.localeCompare(a.at));
-  const count = { all: items.length, proposal: props.length, document: docs.length, client: clients.length };
-  const labels = { all: 'All', proposal: 'Proposals', document: 'Documents', client: 'Clients' };
+  const count = { all: items.length, proposal: props.length, document: docs.length };
+  const labels = { all: 'All', proposal: 'Proposals', document: 'Documents' };
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
   // The underline is one element that slides to the selected tab.
   const ink = h('span', { class: 'tab-ink', 'aria-hidden': 'true' });
@@ -181,10 +181,9 @@ async function home() {
   const body = h('div');
   const render = () => {
     tabs.replaceChildren(...Object.keys(labels).map((k) => h('button', { type: 'button', role: 'tab', class: `tab${tab === k ? ' on' : ''}`, 'aria-selected': String(tab === k),
-      onclick: () => { if (tab !== k) { tab = k; history.replaceState(null, '', k === 'client' ? '#clients' : '#'); render(); } } }, labels[k], h('span', { class: 'count' }, `(${count[k]})`))), ink);
+      onclick: () => { if (tab !== k) { tab = k; render(); } } }, labels[k], h('span', { class: 'count' }, `(${count[k]})`))), ink);
     tabs.querySelectorAll('.tab').forEach((t) => ro.observe(t));
     moveInk();
-    if (tab === 'client') return body.replaceChildren(clientErr ? h('div', { class: 'msg err' }, `Clients: ${clientErr}`) : clientsView(clients));
     const rows = items.filter((it) => tab === 'all' || it.type === tab);
     const empty = {
       all: ['No documents or proposals yet', 'Create a proposal or upload a PDF to get started.', ['Create proposal', '#proposal/new'], ['Upload document', '#doc/new']],
@@ -203,6 +202,7 @@ async function home() {
   };
   render();
   app.replaceChildren(h('div', { class: 'dash' },
+    clientErr ? h('div', { class: 'msg err dash-clients' }, `Clients: ${clientErr}`) : clientsView(clients),
     h('div', { class: 'card' }, tabs, propErr ? h('div', { class: 'msg err' }, `Proposals: ${propErr}`) : null, body),
     feed(props, docs)));
 }

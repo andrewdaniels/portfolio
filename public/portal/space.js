@@ -1,159 +1,157 @@
-// A client's project space: timeline on top, documents, phases and files on the left, and meetings,
-// action items, links (and, for Andrew, the team) on the right. The dashboard renders it editable;
-// the client portal renders it read only, except that clients can tick off their own action items.
+// A client's project space, laid out like the Figma "Client page" design:
+//   header (name, meta line, actions, avatars) · full-width timeline ·
+//   one work card with tabs (Phases, Action items, Files) · a sidebar card (Meetings and updates, Team).
+// On phones the header actions move into a "More" bottom sheet and Events and Team join the tabs.
+// The dashboard renders it editable; the client portal renders it read only, except that clients can
+// tick off their own action items.
 //
-//   projectSpace({ data, editable, onSave(data), onToggleAction(action), api })
+//   projectSpace({ data, editable, title, menu, onSave(data), onToggleAction(action), api })
+//     title: element(s) for the name (an input on the dashboard, a heading in the portal)
+//     menu:  extra items for the More sheet: [{ icon, label, href | onclick }]
 import { h } from '/sign/esign.js';
+import { icon } from '/sign/admin/icons.js';
 import { datePicker, timePicker } from '/sign/admin/datepicker.js';
 import { emailChips, sdDialog } from '/sign/admin/send-dialog.js';
-import { gantt, shortRange, longDate, today } from '/portal/gantt.js';
+import { gantt, shortRange, longDate, today, add as addDays } from '/portal/gantt.js';
 import { richText, richView } from '/portal/richtext.js';
+
+const clean = (k) => k.flat(Infinity).filter((x) => x != null && x !== false && x !== '');
+const fill = (el, ...k) => el.replaceChildren(...clean(k));
+const add = (el, ...k) => el.append(...clean(k));
 
 const uid = () => Math.random().toString(16).slice(2, 11).padEnd(9, '0') + Date.now().toString(16).slice(-9);
 const STATUS = { planned: 'Planned', active: 'In progress', done: 'Done' };
 const tone = { planned: 'neutral', active: 'info', done: 'ok' };
 const pill = (label, t = 'neutral') => h('span', { class: `pill t-${t}` }, h('i', { 'aria-hidden': 'true' }), label);
 const fmtDay = (s, o = { month: 'short', day: 'numeric' }) => new Date(s + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
-const card = (title, extra, ...body) => h('section', { class: 'sp-card' }, h('div', { class: 'sp-head' }, h('h2', {}, title), extra || null), ...body);
-// Main-column sections: the title sits on the page background, the content in a table card.
-const block = (title, extra, ...body) => h('section', { class: 'sp-block' }, h('div', { class: 'sp-block-head' }, h('h2', {}, title), extra || null), ...body);
-const table = (cols, rows, empty) => h('div', { class: 'sp-table-card' }, rows.length
-  ? h('div', { class: 'sp-table-scroll' }, h('table', { class: 'sp-table' },
-      h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.cls || '', scope: 'col' }, c.label || '')))),
-      h('tbody', {}, rows)))
-  : h('p', { class: 'muted sp-empty' }, empty));
-const ext = (url, label) => h('a', { href: url, target: '_blank', rel: 'noopener' }, label);
+const ext = (url, label, cls) => h('a', { href: url, target: '_blank', rel: 'noopener', class: cls }, label);
 const kb = (n) => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const dayCount = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+const initials = (m) => (m.name || m.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const MOBILE = matchMedia('(max-width: 760px)');
 
-export function projectSpace({ data, editable = false, onSave = () => {}, onToggleAction, api }) {
+/** Portal button: style primary | secondary | neutral | ghost, size '' | 'sm'. */
+export function pbtn(label, { style = 'neutral', size = 'sm', lead, trail, onclick, href, type = 'button', cls = '', title } = {}) {
+  const kids = [lead ? icon(lead, size === 'sm' ? 16 : 18) : null, label ? h('span', {}, label) : null, trail ? icon(trail, size === 'sm' ? 16 : 18) : null];
+  const c = `pb pb-${style}${size ? ` pb-${size}` : ''}${label ? '' : ' pb-icon'}${cls ? ` ${cls}` : ''}`;
+  return href ? h('a', { class: c, href, title, 'aria-label': label ? undefined : title }, kids) : h('button', { class: c, type, onclick, title, 'aria-label': label ? undefined : title }, kids);
+}
+
+const table = (cols, rows, opts = {}) => h('div', { class: 'sp-table-scroll' }, h('table', { class: `sp-table${opts.cls ? ` ${opts.cls}` : ''}` },
+  h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.cls || '', scope: 'col' }, c.label || '')))),
+  h('tbody', {}, rows)));
+
+export function projectSpace({ data, editable = false, title = null, menu = [], onSave = () => {}, onToggleAction, api }) {
   const d = data;
   d.phases ||= []; d.events ||= []; d.actions ||= []; d.links ||= []; d.members ||= []; d.files ||= []; d.documents ||= [];
   const changed = () => onSave(d);
 
+  // ---------- tabs ----------
+  const panes = {};
+  const tabsDef = [['phases', 'Phases'], ['actions', 'Action items'], ['files', 'Files'], ['events', 'Events', true], ['team', 'Team', true]];
+  let current = 'phases';
+  const seg = h('div', { class: 'seg', role: 'tablist' });
+  const tools = h('div', { class: 'sp-work-tools' });
+  const toolsFor = {};
+  const counts = () => ({
+    phases: d.phases.length, actions: d.actions.filter((a) => !a.done).length,
+    files: d.documents.length + d.links.length + fileRows().length, events: d.events.length, team: d.members.length,
+  });
+  function drawTabs() {
+    const n = counts();
+    fill(seg, ...tabsDef.filter(([k]) => k !== 'team' || editable || d.members.length).map(([k, label, mobileOnly]) => h('button', {
+      type: 'button', role: 'tab', class: `${current === k ? 'on' : ''}${mobileOnly ? ' m-only' : ''}`, 'aria-selected': String(current === k),
+      onclick: () => show(k),
+    }, h('span', {}, label), h('span', { class: 'ct' }, String(n[k])))));
+  }
+  function show(k) {
+    if (!MOBILE.matches && (k === 'events' || k === 'team')) k = 'phases';
+    current = k;
+    for (const [key, el] of Object.entries(panes)) el.hidden = key !== k;
+    fill(tools, ...(toolsFor[k] ? [toolsFor[k]] : []));
+    drawTabs();
+  }
+
+  // ---------- inline add / edit rows ----------
+  // A table row of inputs with Cancel and a primary Save. Enter or Cmd/Ctrl+Enter saves, Esc cancels.
+  function editRow(cells, { save, cancel, colspan = 1, saveLabel = 'Save' }) {
+    const err = h('span', { class: 'ir-err', role: 'alert' });
+    const tr = h('tr', { class: 'ir' }, cells,
+      h('td', { class: 'ir-acts', colspan: String(colspan) }, h('span', { class: 'ir-btns' }, err,
+        pbtn('Cancel', { style: 'ghost', onclick: () => cancel() }),
+        pbtn(saveLabel, { style: 'primary', lead: 'check', onclick: () => trySave() }))));
+    function trySave() { const msg = save(); if (typeof msg === 'string') err.textContent = msg; }
+    tr.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); cancel(); }
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (e.target.tagName === 'INPUT' && e.target.type !== 'button'))) { e.preventDefault(); trySave(); }
+    });
+    return tr;
+  }
+  const addCta = (label, cols, onclick) => h('tr', { class: 'add-cta' }, h('td', { colspan: String(cols) }, pbtn(label, { style: 'ghost', lead: 'plus', onclick })));
+  const input = (attrs) => h('input', { class: 'ir-input', type: 'text', ...attrs });
+
   // ---------- timeline ----------
   const g = gantt({ phases: d.phases, editable, onChange: (list) => { d.phases = list; phaseList(); changed(); }, onOpen: (p) => phasePanel(p) });
-  let importBtn = null;
-  if (editable) {
-    const withTimeline = d.documents.filter((x) => x.kind === 'proposal' && x.timeline?.length);
-    if (withTimeline.length) importBtn = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => importPhases(withTimeline) }, 'Import from proposal');
-  }
-  const timeline = block('Timeline', importBtn, h('div', { class: 'sp-table-card sp-gantt-card' }, g.el));
-
-  // ---------- documents ----------
-  const docLabel = (x) => x.kind === 'proposal'
-    ? (x.status === 'accepted' ? pill('Accepted', 'ok') : x.status === 'sent' ? pill('Awaiting review', 'info') : pill('Draft', 'neutral'))
-    : (x.status === 'completed' ? pill('Signed', 'ok') : x.status === 'draft' ? pill('Needs countersignature', 'warn') : pill('Awaiting signature', 'info'));
-  const documents = card('Documents', null, d.documents.length
-    ? h('ul', { class: 'sp-list docs' }, d.documents.map((x) => h('li', {},
-        h('div', { class: 'sp-main' },
-          h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'doc-title' }, x.title),
-          h('span', { class: 'small' }, `${x.kind === 'proposal' ? 'Proposal' : 'Agreement'} · ${fmtDay(String(x.at).slice(0, 10), { month: 'short', day: 'numeric', year: 'numeric' })}`),
-          h('span', { class: 'doc-tags' }, docLabel(x), x.pdf && x.status === 'completed' ? ext(x.pdf, 'PDF') : null)))))
-    : h('p', { class: 'muted' }, 'Proposals and agreements will show up here.'));
+  const timeline = h('section', { class: 'sp-timeline' }, h('div', { class: 'sp-sec-head' }, h('h2', {}, 'Timeline')), g.el);
 
   // ---------- phases ----------
-  const phasesBody = h('div');
+  const phasesPane = h('div', { class: 'sp-pane' });
+  let addingPhase = false;
   function phaseList() {
     const list = [...d.phases].sort((a, b) => a.start.localeCompare(b.start));
-    const days = (p) => Math.round((Date.parse(p.end) - Date.parse(p.start)) / 864e5) + 1;
-    phasesBody.replaceChildren(table(
-      [{ label: 'Phase' }, { label: 'Dates' }, { label: 'Length', cls: 'num' }, { label: 'Deliverables', cls: 'num' }, { label: 'Status' }, { cls: 'go' }],
-      list.map((p) => h('tr', { class: 'clickable', tabindex: '0', onclick: () => phasePanel(p), onkeydown: (e) => e.key === 'Enter' && phasePanel(p) },
-        h('td', { class: 'strong' }, p.name),
-        h('td', {}, shortRange(p)),
-        h('td', { class: 'num' }, `${days(p)} day${days(p) === 1 ? '' : 's'}`),
-        h('td', { class: 'num' }, p.links?.length ? String(p.links.length) : '\u2014'),
+    const rows = list.map((p) => {
+      const days = dayCount(p.start, p.end);
+      return h('tr', { class: 'clickable', tabindex: '0', onclick: () => phasePanel(p), onkeydown: (e) => e.key === 'Enter' && phasePanel(p) },
+        h('td', { class: 'strong' }, h('span', { class: 'cell-main' }, p.name), h('span', { class: 'cell-sub' }, `${shortRange(p)} · ${plural(days, 'day')}`)),
+        h('td', { class: 'hide-m' }, shortRange(p)),
+        h('td', { class: 'num hide-m' }, plural(days, 'day')),
+        h('td', { class: 'num hide-m' }, p.links?.length ? String(p.links.length) : '\u2014'),
         h('td', {}, pill(STATUS[p.status] || 'Planned', tone[p.status])),
-        h('td', { class: 'go', 'aria-hidden': 'true' }, '\u203a'))),
-      editable ? 'Click a day in the timeline to add the first phase.' : 'No phases yet.'));
+        h('td', { class: 'go', 'aria-hidden': 'true' }, icon('chevron', 16)));
+    });
+    if (!list.length && !addingPhase) rows.push(h('tr', { class: 'empty' }, h('td', { colspan: '6' }, editable ? 'No phases yet. Add the first one, or import them from a proposal.' : 'The timeline will appear here once the project is scheduled.')));
+    if (editable) rows.push(addingPhase ? phaseEditRow() : addCta('Add phase', 6, () => { addingPhase = true; phaseList(); }));
+    fill(phasesPane, table(
+      [{ label: 'Phase' }, { label: 'Dates', cls: 'hide-m w-dates' }, { label: 'Length', cls: 'num hide-m w-len' }, { label: 'Deliverables', cls: 'num hide-m w-num' }, { label: 'Status', cls: 'w-status' }, { cls: 'go' }],
+      rows, { cls: 'phases' }));
+    if (addingPhase) phasesPane.querySelector('.ir-input')?.focus();
+    drawTabs();
   }
-  phaseList();
-  const phases = block('Phases', null, phasesBody);
-
-  // ---------- files and presentations ----------
-  const filesBody = h('div');
-  function fileList() {
-    const groups = new Map();
-    for (const f of d.files) { const top = f.path.includes('/') ? f.path.split('/')[0] : ''; (groups.get(top) || groups.set(top, []).get(top)).push(f); }
-    const rows = [];
-    const when = (f) => f.uploadedAt ? fmtDay(f.uploadedAt.slice(0, 10)) : '';
-    const latest = (files) => files.reduce((m, f) => (f.uploadedAt > (m?.uploadedAt || '') ? f : m), null);
-    const acts = (open, path) => h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, open,
-      editable ? h('button', { type: 'button', class: 'link-btn danger', onclick: () => removeFiles(path) }, 'Remove') : null));
-    for (const [folder, files] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
-      if (folder) {
-        const index = files.find((f) => f.path === `${folder}/index.html`);
-        const size = files.reduce((n, f) => n + f.size, 0);
-        rows.push(h('tr', {},
-          h('td', { class: 'strong' }, index ? ext(index.url.replace(/index\.html$/, ''), folder.replace(/[-_]+/g, ' ')) : folder.replace(/[-_]+/g, ' ')),
-          h('td', {}, index ? 'Presentation' : `Folder \u00b7 ${files.length} ${files.length === 1 ? 'file' : 'files'}`),
-          h('td', { class: 'num' }, kb(size)), h('td', {}, when(latest(files))),
-          acts(index ? ext(index.url.replace(/index\.html$/, ''), 'Open') : null, folder)));
-      } else for (const f of files) rows.push(h('tr', {},
-        h('td', { class: 'strong' }, ext(f.url, f.path)),
-        h('td', {}, (f.path.split('.').pop() || 'File').toUpperCase()),
-        h('td', { class: 'num' }, kb(f.size)), h('td', {}, when(f)),
-        acts(ext(f.url, 'Open'), f.path)));
-    }
-    filesBody.replaceChildren(table([{ label: 'Name' }, { label: 'Type' }, { label: 'Size', cls: 'num' }, { label: 'Updated' }, { cls: 'acts' }], rows,
-      editable ? 'Upload a presentation folder (with an index.html) or single files. Only this client\u2019s team can open them.' : 'Presentations and files will show up here.'));
+  function phaseEditRow() {
+    const last = [...d.phases].sort((a, b) => b.end.localeCompare(a.end))[0];
+    const s0 = last ? addDays(last.end, 1) : today();
+    const name = input({ placeholder: 'Phase name', 'aria-label': 'Phase name' });
+    const start = datePicker(s0, { placeholder: 'Start' }), end = datePicker(addDays(s0, 9), { placeholder: 'End' });
+    const len = h('span', { class: 'ir-len' });
+    const upd = () => { const t = start.value && end.value && end.value >= start.value ? plural(dayCount(start.value, end.value), 'day') : ''; if (len.textContent !== t) len.textContent = t; };
+    const box = h('div', { class: 'ir-dates' }, start.el, h('span', { class: 'ir-dash' }, '\u2013'), end.el, len);
+    box.addEventListener('click', () => setTimeout(upd, 0)); box.addEventListener('keyup', upd);
+    new MutationObserver(upd).observe(box, { subtree: true, characterData: true, childList: true });
+    upd();
+    const close = () => { addingPhase = false; phaseList(); };
+    return editRow([h('td', {}, name), h('td', { colspan: '2', class: 'ir-dates-cell' }, box)], {
+      colspan: 3,
+      cancel: close,
+      save: () => {
+        if (!name.value.trim()) { name.focus(); return 'Name the phase.'; }
+        if (!start.value || !end.value) return 'Pick the dates.';
+        if (end.value < start.value) return 'The end is before the start.';
+        d.phases.push({ id: uid(), name: name.value.trim(), start: start.value, end: end.value, status: 'planned', summary: '', links: [] });
+        g.update(d.phases); close(); changed();
+      },
+    });
   }
-  fileList();
-  let uploadBar = null;
-  if (editable) {
-    const status = h('span', { class: 'small' });
-    const pick = (dir) => {
-      const input = h('input', { type: 'file', multiple: true, ...(dir ? { webkitdirectory: '' } : {}) });
-      input.onchange = () => upload([...input.files], status);
-      input.click();
-    };
-    uploadBar = h('span', { class: 'sp-tools' }, status,
-      h('button', { class: 'btn ghost sm', type: 'button', onclick: () => pick(true) }, 'Upload folder'),
-      h('button', { class: 'btn ghost sm', type: 'button', onclick: () => pick(false) }, 'Upload files'));
-  }
-  const filesCard = block('Presentations and files', uploadBar, filesBody);
-
-  async function upload(files, status) {
-    files = files.filter((f) => !/(^|\/)\.|Thumbs\.db$/.test(f.webkitRelativePath || f.name));
-    let n = 0;
-    for (const f of files) {
-      status.textContent = `Uploading ${++n} of ${files.length}…`;
-      try { d.files = (await api.upload(f, f.webkitRelativePath || f.name)).files; }
-      catch (e) { status.textContent = e.message; return; }
-    }
-    status.textContent = files.length ? 'Uploaded' : '';
-    fileList();
-  }
-  async function removeFiles(path) {
-    if (!confirm(`Remove ${path} from this client's folder?`)) return;
-    try { d.files = (await api.deleteFiles(path)).files; fileList(); } catch (e) { alert(e.message); }
-  }
-
-  // ---------- meetings and updates ----------
-  const eventsBody = h('div');
-  function eventList() {
-    const t = today();
-    const upcoming = d.events.filter((e) => e.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const past = d.events.filter((e) => e.date < t).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-    const row = (e, next) => h('li', { class: `ev${next ? ' next' : ''} clickable`, tabindex: '0', role: 'button', onclick: () => eventPanel(e), onkeydown: (k) => k.key === 'Enter' && eventPanel(e) },
-      h('div', { class: 'ev-date' }, h('span', {}, fmtDay(e.date, { month: 'short' })), h('strong', {}, fmtDay(e.date, { day: 'numeric' }))),
-      h('div', { class: 'sp-main' }, next ? h('span', { class: 'ev-tag' }, 'Next') : null, h('strong', {}, e.title),
-        h('span', { class: 'small' }, [e.kind === 'meeting' ? 'Meeting' : e.kind === 'milestone' ? 'Milestone' : 'Update', e.time && to12(e.time)].filter(Boolean).join(' · '))),
-      e.link && e.date >= t ? h('a', { class: 'btn sm', href: e.link, target: '_blank', rel: 'noopener', onclick: (k) => k.stopPropagation() }, 'Join') : null);
-    eventsBody.replaceChildren(d.events.length ? h('ul', { class: 'sp-list ev-list' }, upcoming.map((e, i) => row(e, i === 0)), past.map((e) => row(e)))
-      : h('p', { class: 'muted' }, editable ? 'Add meetings, updates and milestones. Notes are shared with the client.' : 'Meetings and updates will show up here.'));
-  }
-  eventList();
-  const events = card('Meetings and updates', editable ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => {
-    const e = { id: uid(), date: today(), time: '', kind: 'meeting', title: '', link: '', notes: '' };
-    eventPanel(e, true);
-  } }, 'Add') : null, eventsBody);
+  function startAddPhase() { show('phases'); addingPhase = true; phaseList(); phasesPane.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 
   // ---------- action items ----------
-  const actionsBody = h('div');
+  const actionsPane = h('div', { class: 'sp-pane', hidden: true });
+  let editingAction = null; // an action, or 'new'
   function actionList() {
     const open = d.actions.filter((a) => !a.done), done = d.actions.filter((a) => a.done);
+    const who = (o) => o === 'andrew' ? (editable ? 'You' : 'Andrew') : (editable ? 'Client' : 'Your team');
     const row = (a) => {
+      if (editingAction === a) return actionEditRow(a);
       const canTick = editable || a.owner === 'client';
       const box = h('input', { type: 'checkbox', checked: a.done, disabled: !canTick, 'aria-label': `Done: ${a.text}` });
       box.onchange = async () => {
@@ -163,124 +161,295 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
       };
       return h('tr', { class: `act${a.done ? ' done' : ''}` },
         h('td', { class: 'tick' }, box),
-        h('td', { class: 'strong act-text' }, a.text),
-        h('td', {}, a.owner === 'andrew' ? (editable ? 'You' : 'Andrew') : (editable ? 'Client' : 'Your team')),
-        h('td', {}, a.due ? fmtDay(a.due) : '\u2014'),
+        h('td', { class: 'strong act-text' }, h('span', { class: 'cell-main' }, a.text), h('span', { class: 'cell-sub' }, [who(a.owner), a.due ? `Due ${fmtDay(a.due)}` : ''].filter(Boolean).join(' · '))),
+        h('td', { class: 'hide-m' }, who(a.owner)),
+        h('td', { class: 'hide-m' }, a.due ? fmtDay(a.due) : '\u2014'),
         editable ? h('td', { class: 'acts' }, h('span', { class: 'sp-acts' },
-          h('button', { type: 'button', class: 'link-btn', onclick: () => actionModal(a) }, 'Edit'),
-          h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remove', onclick: () => { d.actions = d.actions.filter((x) => x !== a); changed(); actionList(); } }, '\u00d7'))) : null);
+          h('button', { type: 'button', class: 'link-btn', onclick: () => { editingAction = a; actionList(); } }, 'Edit'),
+          h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${a.text}`, onclick: () => { d.actions = d.actions.filter((x) => x !== a); changed(); actionList(); } }, icon('x', 16)))) : null);
     };
-    actionsBody.replaceChildren(table(
-      [{ cls: 'tick' }, { label: 'Action item' }, { label: 'Owner' }, { label: 'Due' }, ...(editable ? [{ cls: 'acts' }] : [])],
-      [...open.map(row), ...done.map(row)],
-      editable ? 'Things you or the client need to do. Clients can tick off their own.' : 'No action items.'));
+    const cols = editable ? 5 : 4;
+    const rows = [...open.map(row), ...done.map(row)];
+    if (!d.actions.length && editingAction !== 'new') rows.push(h('tr', { class: 'empty' }, h('td', { colspan: String(cols) }, editable ? 'Things you or the client need to do. Clients can tick off their own.' : 'No action items.')));
+    if (editable) rows.push(editingAction === 'new' ? actionEditRow() : addCta('Add action item', cols, () => { editingAction = 'new'; actionList(); }));
+    fill(actionsPane, table(
+      [{ cls: 'tick' }, { label: 'Action item' }, { label: 'Owner', cls: 'hide-m w-owner' }, { label: 'Due', cls: 'hide-m w-due' }, ...(editable ? [{ cls: 'acts w-acts' }] : [])],
+      rows, { cls: 'actions' }));
+    if (editingAction) actionsPane.querySelector('.ir-input')?.focus();
+    drawTabs();
   }
-  function actionModal(a) {
-    const isNew = !a;
-    const text = h('input', { type: 'text', class: 'sd-field', value: a?.text || '', placeholder: 'Send the logo files', 'aria-label': 'Action item' });
-    const due = datePicker(a?.due || '', { placeholder: 'No due date' });
-    const owner = h('select', { class: 'sd-field', 'aria-label': 'Who' }, h('option', { value: 'client', selected: a?.owner !== 'andrew' }, 'Client'), h('option', { value: 'andrew', selected: a?.owner === 'andrew' }, 'You'));
-    const dlg = sdDialog({
-      eyebrow: d.name, title: isNew ? 'New action item' : 'Edit action item',
-      body: h('div', {}, h('label', { class: 'sd-label' }, 'What needs doing', text),
-        h('div', { class: 'sd-row2' }, h('div', {}, h('span', { class: 'sd-label' }, 'Due'), due.el), h('label', { class: 'sd-label' }, 'Who', owner))),
-      primary: { label: isNew ? 'Add' : 'Save', run: () => {
-        if (!text.value.trim()) { dlg.err.textContent = 'Describe the action item.'; text.focus(); return false; }
-        const next = { text: text.value.trim(), due: due.value, owner: owner.value };
-        if (isNew) d.actions.push({ id: uid(), done: false, doneAt: '', ...next }); else Object.assign(a, next);
-        changed(); actionList();
-      } },
+  function actionEditRow(a) {
+    const text = input({ placeholder: 'What needs to happen?', value: a?.text || '', 'aria-label': 'Action item' });
+    const owner = h('select', { class: 'ir-input ir-select', 'aria-label': 'Owner' },
+      h('option', { value: 'client', selected: a?.owner !== 'andrew' }, 'Client'), h('option', { value: 'andrew', selected: a?.owner === 'andrew' }, 'You'));
+    const due = datePicker(a?.due || '', { placeholder: 'Due' });
+    const close = () => { editingAction = null; actionList(); };
+    return editRow([h('td', { class: 'tick' }, h('input', { type: 'checkbox', disabled: true, checked: !!a?.done, class: 'ir-ghost-box', 'aria-hidden': 'true', tabindex: '-1' })),
+      h('td', {}, text), h('td', { class: 'ir-owner' }, owner), h('td', { class: 'ir-due' }, due.el)], {
+      cancel: close,
+      save: () => {
+        if (!text.value.trim()) { text.focus(); return 'Describe the action item.'; }
+        const next = { text: text.value.trim(), owner: owner.value, due: due.value };
+        if (a) Object.assign(a, next); else d.actions.push({ id: uid(), done: false, doneAt: '', ...next });
+        close(); changed();
+      },
     });
-    dlg.classList.add('sd-pop');
-    text.focus();
   }
-  actionList();
-  const actions = block('Action items', editable ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => actionModal() }, 'Add') : null, actionsBody);
 
-  // ---------- links ----------
-  const linksBody = h('div');
+  // ---------- files: documents, links and uploaded files in one list ----------
+  const filesPane = h('div', { class: 'sp-pane', hidden: true });
+  let fileFilter = 'all', sortDir = 1, addingLink = null; // addingLink: a link, or 'new'
   const host = (u) => { try { return new URL(u, location.origin).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  function linkList() {
-    linksBody.replaceChildren(d.links.length ? h('ul', { class: 'sp-list' }, d.links.map((l) => h('li', {},
-      h('div', { class: 'sp-main' }, ext(l.url, l.label || l.url), h('span', { class: 'small' }, host(l.url))),
-      editable ? h('span', { class: 'sp-acts' },
-        h('button', { type: 'button', class: 'link-btn', onclick: () => linkModal(l) }, 'Edit'),
-        h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remove', onclick: () => { d.links = d.links.filter((x) => x !== l); changed(); linkList(); } }, '×')) : null)))
-      : h('p', { class: 'muted' }, editable ? 'Figma files, Google Docs, artifacts and anything else to keep handy.' : 'No links yet.'));
+  const docLabel = (x) => x.kind === 'proposal'
+    ? (x.status === 'accepted' ? pill('Accepted', 'ok') : x.status === 'sent' ? pill('Awaiting review', 'info') : pill('Draft', 'neutral'))
+    : (x.status === 'completed' ? pill('Signed', 'ok') : x.status === 'draft' ? pill('Needs countersignature', 'warn') : pill('Awaiting signature', 'info'));
+  function fileRows() {
+    const groups = new Map();
+    for (const f of d.files) { const top = f.path.includes('/') ? f.path.split('/')[0] : ''; (groups.get(top) || groups.set(top, []).get(top)).push(f); }
+    const when = (f) => f?.uploadedAt ? fmtDay(f.uploadedAt.slice(0, 10)) : '';
+    const latest = (files) => files.reduce((m, f) => (f.uploadedAt > (m?.uploadedAt || '') ? f : m), null);
+    const out = [];
+    for (const [folder, files] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (folder) {
+        const index = files.find((f) => f.path === `${folder}/index.html`);
+        out.push({ name: folder.replace(/[-_]+/g, ' '), ic: index ? 'monitor' : 'folder', url: index ? index.url.replace(/index\.html$/, '') : null,
+          type: index ? 'Presentation' : `Folder \u00b7 ${plural(files.length, 'file')}`, size: kb(files.reduce((n, f) => n + f.size, 0)), at: when(latest(files)), path: folder });
+      } else for (const f of files) out.push({ name: f.path, ic: 'file', url: f.url, type: (f.path.split('.').pop() || 'File').toUpperCase(), size: kb(f.size), at: when(f), path: f.path });
+    }
+    return out;
   }
-  function linkModal(l) {
-    const isNew = !l;
-    const label = h('input', { type: 'text', class: 'sd-field', value: l?.label || '', placeholder: 'Figma file, brand guide…', 'aria-label': 'Label' });
-    const url = h('input', { type: 'url', class: 'sd-field', value: l?.url || '', placeholder: 'https://…', 'aria-label': 'Address' });
-    const dlg = sdDialog({
-      eyebrow: d.name, title: isNew ? 'Add a link' : 'Edit link',
-      body: h('div', {}, h('label', { class: 'sd-label' }, 'Address', url), h('label', { class: 'sd-label' }, 'Label', label)),
-      primary: { label: isNew ? 'Add link' : 'Save', run: () => {
+  function fileList() {
+    const docs = d.documents.map((x) => ({ group: 'documents', sortKey: `1${x.kind}`, el: h('tr', {},
+      h('td', { class: 'strong' }, h('span', { class: 'name-cell' }, icon('file', 18), ext(x.url, x.title, 'cell-main'), docLabel(x)),
+        h('span', { class: 'cell-sub' }, x.kind === 'proposal' ? 'Proposal' : 'Agreement')),
+      h('td', { class: 'hide-m' }, x.kind === 'proposal' ? 'Proposal' : 'Agreement'),
+      h('td', { class: 'num hide-m' }, '\u2014'),
+      h('td', { class: 'hide-m' }, x.at ? fmtDay(String(x.at).slice(0, 10)) : ''),
+      h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, x.pdf && x.status === 'completed' ? ext(x.pdf, 'PDF') : null, ext(x.url, 'View')))) }));
+    const links = d.links.map((l) => ({ group: 'links', sortKey: '2', el: addingLink === l ? linkEditRow(l) : h('tr', {},
+      h('td', { class: 'strong' }, h('span', { class: 'name-cell' }, icon('link', 18), ext(l.url, l.label || host(l.url) || l.url, 'cell-main'), h('span', { class: 'faint hide-m' }, host(l.url))),
+        h('span', { class: 'cell-sub' }, host(l.url))),
+      h('td', { class: 'hide-m' }, 'Link'),
+      h('td', { class: 'num hide-m' }, '\u2014'),
+      h('td', { class: 'hide-m' }, l.addedAt ? fmtDay(l.addedAt.slice(0, 10)) : ''),
+      h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, ext(l.url, 'Open'),
+        editable ? h('button', { type: 'button', class: 'link-btn', onclick: () => { addingLink = l; fileList(); } }, 'Edit') : null,
+        editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${l.label || l.url}`, onclick: () => { d.links = d.links.filter((x) => x !== l); changed(); fileList(); } }, icon('x', 16)) : null))) }));
+    const files = fileRows().map((f) => ({ group: 'files', sortKey: `3${f.type}`, el: h('tr', {},
+      h('td', { class: 'strong' }, h('span', { class: 'name-cell' }, icon(f.ic, 18), f.url ? ext(f.url, f.name, 'cell-main') : h('span', { class: 'cell-main' }, f.name)),
+        h('span', { class: 'cell-sub' }, `${f.type} · ${f.size}`)),
+      h('td', { class: 'hide-m' }, f.type),
+      h('td', { class: 'num hide-m' }, f.size),
+      h('td', { class: 'hide-m' }, f.at),
+      h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, f.url ? ext(f.url, 'Open') : null,
+        editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${f.name}`, onclick: () => removeFiles(f.path) }, icon('x', 16)) : null))) }));
+    const all = [...docs, ...links, ...files];
+    const n = { all: all.length, documents: docs.length, links: links.length, files: files.length };
+    const shown = all.filter((r) => fileFilter === 'all' || r.group === fileFilter).sort((a, b) => sortDir * a.sortKey.localeCompare(b.sortKey));
+    const bar = h('div', { class: 'tabbar', role: 'tablist' }, [['all', 'All'], ['documents', 'Documents'], ['links', 'Links'], ['files', 'Files']].map(([k, label]) =>
+      h('button', { type: 'button', role: 'tab', class: fileFilter === k ? 'on' : '', 'aria-selected': String(fileFilter === k), onclick: () => { fileFilter = k; fileList(); } },
+        h('span', {}, label), h('span', { class: 'ct' }, String(n[k])))),
+      h('span', { class: 'tabbar-note hide-m' }, sortDir > 0 ? 'Sorted by type' : 'Sorted by type, reversed'));
+    const rows = shown.map((r) => r.el);
+    if (!rows.length && !addingLink) rows.push(h('tr', { class: 'empty' }, h('td', { colspan: '5' }, editable
+      ? 'Proposals and agreements show up here on their own. Upload a presentation folder or files, or add a link. Only this client\u2019s team can open them.'
+      : 'Documents, links and files will show up here.')));
+    if (editable && (fileFilter === 'all' || fileFilter === 'links')) rows.push(addingLink === 'new' ? linkEditRow() : addCta('Add link', 5, () => { addingLink = 'new'; fileList(); }));
+    const typeHead = h('button', { type: 'button', class: 'sort', onclick: () => { sortDir *= -1; fileList(); } }, 'Type', icon('chevronDown', 14));
+    if (sortDir < 0) typeHead.classList.add('up');
+    fill(filesPane, bar, table([{ label: 'Name' }, { label: typeHead, cls: 'hide-m w-type' }, { label: 'Size', cls: 'num hide-m w-size' }, { label: 'Updated', cls: 'hide-m w-upd' }, { cls: 'acts w-acts' }], rows, { cls: 'files' }));
+    if (addingLink) filesPane.querySelector('.ir-input')?.focus();
+    drawTabs();
+  }
+  function linkEditRow(l) {
+    const url = input({ type: 'url', placeholder: 'https://…', value: l?.url || '', 'aria-label': 'Link address' });
+    const label = input({ placeholder: 'Label (Figma file, brand guide…)', value: l?.label || '', 'aria-label': 'Label' });
+    const close = () => { addingLink = null; fileList(); };
+    return editRow([h('td', {}, label), h('td', { colspan: '3', class: 'hide-m-not' }, url)], {
+      cancel: close,
+      save: () => {
         let u = url.value.trim();
-        if (!u) { dlg.err.textContent = 'Paste the link address.'; url.focus(); return false; }
+        if (!u) { url.focus(); return 'Paste the link address.'; }
         if (!/^(https?:\/\/|\/)/i.test(u)) u = `https://${u}`;
         const next = { label: label.value.trim(), url: u };
-        if (isNew) d.links.push({ id: uid(), ...next }); else Object.assign(l, next);
-        changed(); linkList();
+        if (l) Object.assign(l, next); else d.links.push({ id: uid(), addedAt: new Date().toISOString(), ...next });
+        close(); changed();
+      },
+    });
+  }
+  if (editable) {
+    const status = h('span', { class: 'small up-status', role: 'status' });
+    const menuEl = h('div', { class: 'pop-menu', hidden: true });
+    const pick = (dir) => {
+      menuEl.hidden = true;
+      const inp = h('input', { type: 'file', multiple: true, ...(dir ? { webkitdirectory: '' } : {}) });
+      inp.onchange = () => upload([...inp.files], status);
+      inp.click();
+    };
+    add(menuEl, 
+      h('button', { type: 'button', onclick: () => pick(false) }, icon('file', 16), h('span', {}, 'Files')),
+      h('button', { type: 'button', onclick: () => pick(true) }, icon('monitor', 16), h('span', {}, 'Presentation folder'), h('small', {}, 'A folder with an index.html')));
+    const btn = pbtn('Upload', { style: 'neutral', lead: 'upload', onclick: (e) => { e.stopPropagation(); menuEl.hidden = !menuEl.hidden; } });
+    document.addEventListener('click', (e) => { if (!menuEl.contains(e.target)) menuEl.hidden = true; });
+    toolsFor.files = h('div', { class: 'pop-wrap' }, status, btn, menuEl);
+  }
+  async function upload(files, status) {
+    files = files.filter((f) => !/(^|\/)\.|Thumbs\.db$/.test(f.webkitRelativePath || f.name));
+    let n = 0;
+    for (const f of files) {
+      status.textContent = `Uploading ${++n} of ${files.length}…`;
+      try { d.files = (await api.upload(f, f.webkitRelativePath || f.name)).files; }
+      catch (e) { status.textContent = e.message; return; }
+    }
+    status.textContent = files.length ? 'Uploaded' : '';
+    setTimeout(() => { status.textContent = ''; }, 2500);
+    fileList();
+  }
+  async function removeFiles(path) {
+    if (!confirm(`Remove ${path} from this client's folder?`)) return;
+    try { d.files = (await api.deleteFiles(path)).files; fileList(); } catch (e) { alert(e.message); }
+  }
+
+  // ---------- meetings and updates ----------
+  const eventsBody = h('div', { class: 'ev-body' });
+  function eventList() {
+    const t = today();
+    const upcoming = d.events.filter((e) => e.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const past = d.events.filter((e) => e.date < t).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    const tile = (e) => h('div', { class: 'ev-date' }, h('span', {}, fmtDay(e.date, { month: 'short' })), h('strong', {}, fmtDay(e.date, { day: 'numeric' })));
+    const kind = (e) => e.kind === 'meeting' ? 'Meeting' : e.kind === 'milestone' ? 'Milestone' : 'Update';
+    const open = (e) => ({ tabindex: '0', role: 'button', onclick: () => eventPanel(e), onkeydown: (k) => k.key === 'Enter' && eventPanel(e) });
+    const next = upcoming[0];
+    const inDays = next ? dayCount(t, next.date) - 1 : 0;
+    const nextCard = next ? h('div', { class: 'ev-next' },
+      h('div', { class: 'ev-next-top clickable', ...open(next) }, tile(next),
+        h('div', { class: 'sp-main' },
+          h('span', { class: 'ev-tag' }, `Next \u00b7 ${inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`}`),
+          h('strong', {}, next.title || 'Untitled'),
+          h('span', { class: 'small' }, [fmtDay(next.date, { weekday: 'short' }), next.time && to12(next.time), next.link && /meet\.google/.test(next.link) ? 'Google Meet' : next.link ? 'Video call' : kind(next)].filter(Boolean).join(' \u00b7 ')))),
+      next.link ? pbtn('Join meeting', { style: 'primary', size: '', href: next.link, cls: 'ev-join' }) : null) : null;
+    if (nextCard) nextCard.querySelector('.ev-join')?.setAttribute('target', '_blank');
+    const rest = [...upcoming.slice(1), ...past];
+    fill(eventsBody, 
+      d.events.length ? null : h('p', { class: 'muted' }, editable ? 'Add meetings, updates and milestones. Notes are shared with the client.' : 'Meetings and updates will show up here.'),
+      nextCard,
+      rest.length ? h('ul', { class: 'sp-list ev-list' }, rest.map((e) => h('li', { class: 'ev clickable', ...open(e) }, tile(e),
+        h('div', { class: 'sp-main' }, h('strong', {}, e.title || 'Untitled'), h('span', { class: 'small' }, [kind(e), e.time && to12(e.time), e.notes ? 'Notes added' : ''].filter(Boolean).join(' \u00b7 '))),
+        e.notes ? h('span', { class: 'ev-notes', title: 'Has notes' }, icon('file', 16)) : null))) : null);
+    drawTabs();
+  }
+  const addEvent = () => eventPanel({ id: uid(), date: today(), time: '', kind: 'meeting', title: '', link: '', notes: '' }, true);
+  const eventsSection = h('section', { class: 'sp-section' },
+    h('div', { class: 'sp-section-head' }, h('h2', {}, 'Meetings and updates'), editable ? pbtn('Add', { style: 'neutral', size: 'sm', lead: 'plus', onclick: addEvent }) : null),
+    eventsBody);
+
+  // ---------- team ----------
+  const teamBody = h('div');
+  const when = (s) => s ? new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  function teamList() {
+    fill(teamBody, d.members.length ? h('ul', { class: 'sp-list team' }, d.members.map((m) => h('li', {},
+      h('span', { class: 'av', 'aria-hidden': 'true' }, initials(m)),
+      h('div', { class: 'sp-main' }, h('strong', {}, m.name || m.email), h('span', { class: 'small' },
+        [m.name ? m.email : '', m.lastSignIn ? `Signed in ${when(m.lastSignIn)}` : m.invitedAt ? `Invited ${when(m.invitedAt)}` : editable ? 'Not invited yet' : ''].filter(Boolean).join(' \u00b7 '))),
+      editable ? h('span', { class: 'sp-acts' },
+        m.lastSignIn ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => inviteModal([m.email]) }, 'Resend'),
+        h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${m.email}`, onclick: () => { if (confirm(`Remove ${m.email} from the portal?`)) { d.members = d.members.filter((x) => x !== m); changed(); teamList(); avatars(); } } }, icon('x', 16))) : null)))
+      : h('p', { class: 'muted' }, editable ? 'Invite the people on this client\u2019s side. Each one signs in with their own email.' : 'No one yet.'));
+    drawTabs();
+  }
+  const teamSection = (editable || d.members.length) ? h('section', { class: 'sp-section' },
+    h('div', { class: 'sp-section-head' }, h('h2', {}, 'Team'), editable ? pbtn('Invite', { style: 'neutral', size: 'sm', lead: 'userPlus', onclick: () => inviteModal() }) : null),
+    teamBody) : null;
+
+  // Same modal as "Send to client" for proposals: email chips and an optional note.
+  function inviteModal(initial = []) {
+    let btn;
+    const chips = emailChips({
+      initial,
+      labelFor: (e) => d.members.find((m) => m.email === e)?.name || null,
+      onChange: (emails) => { if (btn) { btn.querySelector('span').textContent = emails.length > 1 ? `Invite ${emails.length} people` : 'Send invite'; btn.disabled = !emails.length; } },
+    });
+    const note = h('textarea', { class: 'sd-note', rows: 2, placeholder: 'Add a note to the email (optional)', 'aria-label': 'Note' });
+    chips.input.id = 'spInviteTo';
+    const dlg = sdDialog({
+      eyebrow: 'Invite to the portal', title: d.name || 'Client portal', err: chips.err,
+      body: h('div', {},
+        h('label', { class: 'sd-label', for: 'spInviteTo' }, 'To'), chips.el,
+        h('p', { class: 'sd-hint' }, 'They get an email with a sign-in link. After that they sign in with their email, no password.'),
+        note),
+      primary: { label: 'Send invite', icon: 'send', busy: 'Sending…', run: async () => {
+        if (!chips.flush()) return false;
+        if (!chips.emails.length) { chips.err.textContent = 'Add at least one email address.'; chips.input.focus(); return false; }
+        for (const e of chips.emails) if (!d.members.some((m) => m.email === e)) d.members.push({ email: e, name: '' });
+        teamList(); avatars();
+        d.members = (await api.invite([...chips.emails], note.value.trim())).members;
+        teamList(); avatars();
       } },
     });
-    url.focus();
+    btn = dlg.primary;
+    btn.querySelector('span').textContent = chips.emails.length > 1 ? `Invite ${chips.emails.length} people` : 'Send invite';
+    btn.disabled = !chips.emails.length;
+    chips.input.focus();
   }
-  linkList();
-  const links = card('Links', editable ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => linkModal() }, 'Add') : null, linksBody);
 
-  // ---------- team (Andrew only) ----------
-  let team = null;
-  if (editable) {
-    const body = h('div');
-    const when = (s) => s ? new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    const draw = () => {
-      body.replaceChildren(d.members.length ? h('ul', { class: 'sp-list' }, d.members.map((m) => h('li', {},
-        h('div', { class: 'sp-main' }, h('strong', {}, m.name || m.email), h('span', { class: 'small' },
-          [m.name ? m.email : '', m.lastSignIn ? `Signed in ${when(m.lastSignIn)}` : m.invitedAt ? `Invited ${when(m.invitedAt)}` : 'Not invited yet'].filter(Boolean).join(' · '))),
-        h('span', { class: 'sp-acts' },
-          h('button', { type: 'button', class: 'link-btn', onclick: () => inviteModal([m.email]) }, 'Resend'),
-          h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${m.email}`, onclick: () => { if (confirm(`Remove ${m.email} from the portal?`)) { d.members = d.members.filter((x) => x !== m); changed(); draw(); } } }, '×')))))
-        : h('p', { class: 'muted' }, 'Invite the people on this client\u2019s side. Each one signs in with their own email.'));
-    };
-    // Same modal as "Send to client" for proposals: email chips and an optional note.
-    function inviteModal(initial = []) {
-      let btn;
-      const chips = emailChips({
-        initial,
-        labelFor: (e) => d.members.find((m) => m.email === e)?.name || null,
-        onChange: (emails) => { if (btn) { btn.querySelector('span').textContent = emails.length > 1 ? `Invite ${emails.length} people` : 'Send invite'; btn.disabled = !emails.length; } },
-      });
-      const note = h('textarea', { class: 'sd-note', rows: 2, placeholder: 'Add a note to the email (optional)', 'aria-label': 'Note' });
-      chips.input.id = 'spInviteTo';
-      const dlg = sdDialog({
-        eyebrow: 'Invite to the portal', title: d.name || 'Client portal', err: chips.err,
-        body: h('div', {},
-          h('label', { class: 'sd-label', for: 'spInviteTo' }, 'To'), chips.el,
-          h('p', { class: 'sd-hint' }, 'They get an email with a sign-in link. After that they sign in with their email, no password.'),
-          note),
-        primary: { label: 'Send invite', icon: 'send', busy: 'Sending…', run: async () => {
-          if (!chips.flush()) return false;
-          if (!chips.emails.length) { chips.err.textContent = 'Add at least one email address.'; chips.input.focus(); return false; }
-          for (const e of chips.emails) if (!d.members.some((m) => m.email === e)) d.members.push({ email: e, name: '' });
-          draw();
-          d.members = (await api.invite([...chips.emails], note.value.trim())).members;
-          draw();
-        } },
-      });
-      btn = dlg.primary;
-      btn.querySelector('span').textContent = chips.emails.length > 1 ? `Invite ${chips.emails.length} people` : 'Send invite';
-      btn.disabled = !chips.emails.length;
-      chips.input.focus();
-    }
-    draw();
-    team = card('Team', h('button', { class: 'btn ghost sm', type: 'button', onclick: () => inviteModal() }, 'Invite'), body);
+  // ---------- header: meta line, actions, avatars, More sheet ----------
+  const avatarsEl = h('button', { type: 'button', class: 'av-stack', title: 'Team', onclick: () => { if (MOBILE.matches) show('team'); else teamSection?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+  function avatars() {
+    const m = d.members, shown = m.slice(0, 3);
+    avatarsEl.hidden = !m.length;
+    avatarsEl.setAttribute('aria-label', `Team: ${plural(m.length, 'person').replace('persons', 'people')}`);
+    fill(avatarsEl, ...shown.map((x) => h('span', { class: 'av' }, initials(x))), m.length > 3 ? h('span', { class: 'av more' }, `+${m.length - 3}`) : null);
   }
+  avatars();
+  const proposalsWithTimeline = d.documents.filter((x) => x.kind === 'proposal' && x.timeline?.length);
+  const importIt = () => importPhases(proposalsWithTimeline);
+  const meta = h('p', { class: 'sp-meta-line' });
+  function drawMeta() {
+    const t = today();
+    const first = [...d.phases].sort((a, b) => a.start.localeCompare(b.start))[0];
+    const next = d.events.filter((e) => e.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+    meta.textContent = [d.project, d.members.length ? plural(d.members.length, 'person').replace('persons', 'people') : '',
+      first ? `${first.start > t ? 'Starts' : 'Started'} ${fmtDay(first.start)}` : '', next ? `Next: ${next.title}, ${fmtDay(next.date)}` : ''].filter(Boolean).join('  \u00b7  ');
+  }
+  drawMeta();
+  const actions = h('div', { class: 'sp-actions' },
+    editable && proposalsWithTimeline.length ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import phases from the proposal' }) : null,
+    editable ? pbtn('Add phase', { style: 'neutral', lead: 'calendarPlus', onclick: startAddPhase }) : null,
+    editable ? h('span', { class: 'sp-vsep', 'aria-hidden': 'true' }) : null,
+    avatarsEl,
+    editable ? pbtn('Invite', { style: 'primary', size: '', onclick: () => inviteModal() }) : null);
+  const themeLabel = () => document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
+  function moreSheet() {
+    const items = [
+      ...(editable ? [{ icon: 'userPlus', label: 'Invite people', onclick: () => inviteModal() },
+        { icon: 'calendarPlus', label: 'Add phase', onclick: startAddPhase },
+        proposalsWithTimeline.length ? { icon: 'download', label: 'Import from proposal', onclick: importIt } : null] : []),
+      ...menu,
+      { icon: 'moon', label: themeLabel(), onclick: () => document.querySelector('.theme-toggle')?.click() },
+    ].filter(Boolean);
+    const dlg = h('dialog', { class: 'bsheet', 'aria-label': 'More' },
+      h('div', { class: 'bs-grab', 'aria-hidden': 'true' }),
+      h('div', { class: 'bs-head' }, h('strong', {}, d.name || 'Client'), d.project ? h('span', { class: 'small' }, d.project) : null),
+      h('div', { class: 'bs-list' }, items.map((it) => {
+        const kids = [icon(it.icon, 20), h('span', {}, it.label)];
+        return it.href ? h('a', { class: it.danger ? 'danger' : undefined, href: it.href, target: it.external ? '_blank' : undefined, rel: 'noopener', onclick: () => dlg.close() }, kids)
+          : h('button', { type: 'button', class: it.danger ? 'danger' : undefined, onclick: (e) => { dlg.close(); it.onclick(e); } }, kids);
+      })));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+  const moreBtn = pbtn('', { style: 'neutral', lead: 'dots', title: 'More', onclick: moreSheet, cls: 'm-only sp-more' });
+  const header = h('header', { class: 'sp-header' },
+    h('div', { class: 'sp-title' }, title, meta),
+    actions,
+    h('div', { class: 'sp-mbar m-only' }, moreBtn)); // the avatars move in here on phones
 
   // ---------- panels ----------
-  function sheet(title, body, foot) {
+  function sheet(titleText, body, foot) {
     const dlg = h('dialog', { class: 'sp-sheet' },
-      h('div', { class: 'sp-sheet-head' }, h('h2', {}, title), h('button', { type: 'button', class: 'icon-x lg', 'aria-label': 'Close', onclick: () => dlg.close() }, '×')),
+      h('div', { class: 'sp-sheet-head' }, h('h2', {}, titleText), h('button', { type: 'button', class: 'icon-x lg', 'aria-label': 'Close', onclick: () => dlg.close() }, icon('x', 20))),
       h('div', { class: 'sp-sheet-body' }, body), foot ? h('div', { class: 'sp-sheet-foot' }, foot) : null);
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('close', () => dlg.remove());
@@ -301,8 +470,8 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
     const status = h('select', {}, Object.entries(STATUS).map(([k, v]) => h('option', { value: k, selected: (p.status || 'planned') === k }, v)));
     const editor = richText({ html: p.summary, placeholder: 'What happens in this phase, what was done, and where to find it. Paste a summary or links here.', onInput: (v) => { p.summary = v; } });
     const linksUl = h('ul', { class: 'sp-list' });
-    const drawLinks = () => linksUl.replaceChildren(...(p.links || []).map((l) => h('li', {}, h('div', { class: 'sp-main' }, ext(l.url, l.label || l.url)),
-      h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remove', onclick: () => { p.links = p.links.filter((x) => x !== l); drawLinks(); } }, '×'))));
+    const drawLinks = () => fill(linksUl, ...(p.links || []).map((l) => h('li', {}, h('div', { class: 'sp-main' }, ext(l.url, l.label || l.url)),
+      h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remove', onclick: () => { p.links = p.links.filter((x) => x !== l); drawLinks(); } }, icon('x', 16)))));
     drawLinks();
     const ll = h('input', { type: 'text', placeholder: 'Label (Figma file, final deck…)' }), lu = h('input', { type: 'url', placeholder: 'https://…' });
     const addLink = h('form', { class: 'sp-add', onsubmit: (e) => {
@@ -310,20 +479,23 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
       let u = lu.value.trim(); if (!u) return;
       if (!/^(https?:\/\/|\/)/i.test(u)) u = `https://${u}`;
       (p.links ||= []).push({ id: uid(), label: ll.value.trim(), url: u }); ll.value = lu.value = ''; drawLinks();
-    } }, ll, lu, h('button', { class: 'btn sm' }, 'Add'));
+    } }, ll, lu, pbtn('Add', { style: 'neutral', type: 'submit' }));
+    let removed = false;
     const dlg = sheet('Phase', h('div', { class: 'sp-stack' },
       name,
       h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Starts', start.el), h('div', { class: 'f' }, 'Ends', end.el), h('label', { class: 'f' }, 'Status', status)),
       h('div', {}, h('h3', {}, 'Summary'), editor),
       h('div', {}, h('h3', {}, 'Deliverables and links'), linksUl, addLink)),
-      [h('button', { type: 'button', class: 'link-btn danger', onclick: () => { if (confirm(`Delete "${p.name}"?`)) { d.phases.splice(d.phases.indexOf(p), 1); dlg.close(); } } }, 'Delete phase'),
-       h('span', { class: 'spacer' }), h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Done')]);
+      [h('button', { type: 'button', class: 'link-btn danger', onclick: () => { if (confirm(`Delete "${p.name}"?`)) { removed = true; d.phases.splice(d.phases.indexOf(p), 1); dlg.close(); } } }, 'Delete phase'),
+       h('span', { class: 'spacer' }), pbtn('Done', { style: 'primary', onclick: () => dlg.close() })]);
     dlg.addEventListener('close', () => {
-      p.name = name.value.trim() || 'Untitled phase';
-      if (start.value) p.start = start.value;
-      p.end = end.value && end.value >= p.start ? end.value : p.start;
-      p.status = status.value;
-      g.update(d.phases); phaseList(); changed();
+      if (!removed) {
+        p.name = name.value.trim() || 'Untitled phase';
+        if (start.value) p.start = start.value;
+        p.end = end.value && end.value >= p.start ? end.value : p.start;
+        p.status = status.value;
+      }
+      g.update(d.phases); phaseList(); drawMeta(); changed();
     });
     setTimeout(() => { if (p.name === 'New phase') name.select(); }, 30);
   }
@@ -335,26 +507,26 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
         e.link ? h('p', {}, ext(e.link, e.date >= today() ? 'Join the meeting' : 'Meeting link')) : null,
         e.notes ? richView(e.notes) : h('p', { class: 'muted' }, e.date >= today() ? 'Notes will be added after the meeting.' : 'No notes for this one.')));
     }
-    const title = h('input', { type: 'text', value: e.title, placeholder: 'Kickoff call, design review…', class: 'sp-title-input', 'aria-label': 'Title' });
+    const titleIn = h('input', { type: 'text', value: e.title, placeholder: 'Kickoff call, design review…', class: 'sp-title-input', 'aria-label': 'Title' });
     const date = datePicker(e.date, { placeholder: 'Date' }), time = timePicker(e.time, { placeholder: 'Time' });
     const kind = h('select', {}, [['meeting', 'Meeting'], ['update', 'Update'], ['milestone', 'Milestone']].map(([k, v]) => h('option', { value: k, selected: e.kind === k }, v)));
     const link = h('input', { type: 'url', value: e.link, placeholder: 'Google Meet or other video link' });
     const notes = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
     let removed = false;
     const dlg = sheet(isNew ? 'New meeting or update' : 'Meeting or update', h('div', { class: 'sp-stack' },
-      title,
+      titleIn,
       h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Date', date.el), h('div', { class: 'f' }, 'Time', time.el), h('label', { class: 'f' }, 'Type', kind)),
       h('label', { class: 'f' }, 'Video link', link),
       h('div', {}, h('h3', {}, 'Notes'), notes)),
       [isNew ? null : h('button', { type: 'button', class: 'link-btn danger', onclick: () => { removed = true; d.events = d.events.filter((x) => x !== e); dlg.close(); } }, 'Delete'),
-       h('span', { class: 'spacer' }), h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, isNew ? 'Add' : 'Done')]);
+       h('span', { class: 'spacer' }), pbtn(isNew ? 'Add' : 'Done', { style: 'primary', onclick: () => dlg.close() })]);
     dlg.addEventListener('close', () => {
       if (!removed) {
-        Object.assign(e, { title: title.value.trim(), date: date.value || e.date, time: time.value, kind: kind.value, link: link.value.trim() });
+        Object.assign(e, { title: titleIn.value.trim(), date: date.value || e.date, time: time.value, kind: kind.value, link: link.value.trim() });
         if (e.link && !/^https?:\/\//i.test(e.link)) e.link = `https://${e.link}`;
         if (isNew && e.title) d.events.push(e);
       }
-      eventList(); changed();
+      eventList(); drawMeta(); changed();
     });
   }
 
@@ -365,14 +537,36 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
     try {
       const out = await api.importPhases(p.id);
       d.phases.splice(0, d.phases.length, ...out.phases);
-      g.update(d.phases); phaseList(); changed();
+      g.update(d.phases); phaseList(); drawMeta(); changed();
     } catch (e) { alert(e.message); }
   }
 
-  const el = h('div', { class: 'space' },
-    h('div', { class: 'sp-top' }, timeline),
-    h('div', { class: 'sp-main-col' }, phases, actions, filesCard),
-    h('aside', { class: 'sp-side' }, events, documents, links, team));
+  // ---------- layout ----------
+  Object.assign(panes, { phases: phasesPane, actions: actionsPane, files: filesPane,
+    events: h('div', { class: 'sp-pane sp-pane-pad', hidden: true }), team: h('div', { class: 'sp-pane sp-pane-pad', hidden: true }) });
+  const work = h('section', { class: 'sp-work' },
+    h('div', { class: 'sp-work-head' }, h('div', { class: 'seg-scroll' }, seg), tools),
+    ...Object.values(panes));
+  const side = h('aside', { class: 'sp-side' });
+  const mbar = header.querySelector('.sp-mbar');
+  function layout() {
+    if (MOBILE.matches) {
+      add(panes.events, eventsSection);
+      if (teamSection) add(panes.team, teamSection);
+      mbar.prepend(avatarsEl);
+    } else {
+      add(side, eventsSection);
+      if (teamSection) add(side, teamSection);
+      actions.insertBefore(avatarsEl, actions.lastChild?.classList?.contains('pb-primary') ? actions.lastChild : null);
+    }
+    show(current);
+  }
+  MOBILE.addEventListener('change', layout);
+
+  phaseList(); actionList(); fileList(); eventList(); teamList();
+  layout();
+
+  const el = h('div', { class: 'space' }, header, timeline, h('div', { class: 'sp-grid' }, work, side));
   return { el };
 }
 

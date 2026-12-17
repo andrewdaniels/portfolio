@@ -3,6 +3,7 @@ import { h } from '/sign/esign.js';
 import { loader } from '/sign/loader.js';
 import { setFocus } from '/sign/admin/focus.js';
 import { projectSpace } from '/portal/space.js';
+import { icon } from '/sign/admin/icons.js';
 
 let ctx; // { app, pw: () => string }
 export const initClients = (c) => (ctx = c);
@@ -17,20 +18,22 @@ const capi = async (path, opts = {}) => {
 };
 export const listClients = () => capi('clients');
 
-/** The Clients tab body on the home screen. */
+/** The Clients row at the top of the home screen: a title, a line, and cards that scroll sideways. */
 export function clientsView(list) {
-  const add = h('a', { class: 'btn sm', href: '#client/new' }, 'New client');
-  if (!list.length) return h('div', { class: 'empty-state' }, h('h3', {}, 'No clients yet'),
-    h('p', {}, 'Clients are created from proposals automatically, or you can add one here.'), h('div', { class: 'es-actions' }, add));
+  const add = h('a', { class: 'pb pb-neutral pb-sm', href: '#client/new' }, icon('plus', 16), h('span', {}, 'New client'));
   const when = (s) => new Date(s + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-  return h('div', {}, h('div', { class: 'sp-head' }, h('span', { class: 'small', style: 'flex:1' }, 'Each client gets a private portal at /portal/ for their team.'), add),
-    h('div', { class: 'client-grid' }, list.map((c) => h('a', { class: 'client-card', href: `#client/${c.id}` },
+  const head = h('div', { class: 'dc-head' },
+    h('div', { class: 'dc-title' }, h('h2', {}, 'Clients'), h('p', {}, 'Each client gets a private portal at /portal/ for their team.')), add);
+  const row = list.length
+    ? h('div', { class: 'dc-row', role: 'list' }, list.map((c) => h('a', { class: 'client-card', role: 'listitem', href: `#client/${c.id}` },
       h('strong', {}, c.name),
       h('span', { class: 'small' }, c.members.length ? c.members.map((m) => m.name || m.email).join(', ') : 'No team members yet'),
       h('span', { class: 'small' }, [
-        `${c.proposals} proposal${c.proposals === 1 ? '' : 's'}`, c.phases ? `${c.phases} phase${c.phases === 1 ? "" : "s"}` : '', c.files ? `${c.files} file${c.files === 1 ? "" : "s"}` : '',
-        c.next ? `Next: ${c.next.title} ${when(c.next.date)}` : '',
-      ].filter(Boolean).join(' · '))))));
+        `${c.proposals} proposal${c.proposals === 1 ? '' : 's'}`, c.phases ? `${c.phases} phase${c.phases === 1 ? '' : 's'}` : '', c.files ? `${c.files} file${c.files === 1 ? '' : 's'}` : '',
+      ].filter(Boolean).join(' · ')),
+      c.next ? h('span', { class: 'small dc-next' }, `Next: ${c.next.title}, ${when(c.next.date)}`) : null)))
+    : h('p', { class: 'muted dc-empty' }, 'No clients yet. They\u2019re created from proposals automatically, or you can add one.');
+  return h('section', { class: 'dash-clients' }, head, row);
 }
 
 /** One client's space, editable. Saves on its own a moment after each change. */
@@ -82,21 +85,29 @@ export async function clientPage(id) {
   const name = h('input', { type: 'text', class: 'client-name', value: data.name, placeholder: 'Client name', 'aria-label': 'Client name',
     oninput: (e) => { data.name = e.target.value; save(); } });
   const portalLink = `${location.origin}/portal/`;
+  const deleteClient = async () => {
+    if (!confirm(`Delete ${data.name} and every file in their folder? Their proposals and documents stay.`)) return;
+    await capi('delete', { method: 'POST', body: JSON.stringify({ id: data.id }) });
+    location.hash = '#clients';
+  };
   setFocus({
     crumb: data.name || 'New client',
     actions: [
       { icon: 'external', label: 'Open the client portal', href: portalLink },
       { icon: 'copy', label: 'Copy portal link', onclick: (e) => ctx.copyTip(portalLink, e.currentTarget) },
-      data.id ? { icon: 'trash', label: 'Delete client', danger: true, onclick: async () => {
-        if (!confirm(`Delete ${data.name} and every file in their folder? Their proposals and documents stay.`)) return;
-        await capi('delete', { method: 'POST', body: JSON.stringify({ id: data.id }) });
-        location.hash = '#clients';
-      } } : null,
+      data.id ? { icon: 'trash', label: 'Delete client', danger: true, onclick: deleteClient } : null,
     ],
   });
-  const space = projectSpace({ data, editable: true, onSave: save, api });
+  const space = projectSpace({
+    data, editable: true, onSave: save, api,
+    title: h('div', { class: 'sp-name-row' }, name, state),
+    menu: [
+      { icon: 'external', label: 'Open the client portal', href: portalLink, external: true },
+      { icon: 'copy', label: 'Copy portal link', onclick: () => navigator.clipboard?.writeText(portalLink) },
+      data.id ? { icon: 'trash', label: 'Delete client', danger: true, onclick: deleteClient } : null,
+    ].filter(Boolean),
+  });
   document.body.classList.add('wide');
-  ctx.app.replaceChildren(h('div', { class: 'client-page' },
-    h('div', { class: 'portal-title' }, name, state), space.el));
+  ctx.app.replaceChildren(h('div', { class: 'client-page' }, space.el));
   if (!data.name) name.focus();
 }
