@@ -64,8 +64,10 @@ async function uploadImage(f) {
 }
 const money = (n, c = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n || 0);
 const when = (s) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-export const proposalTone = (p) => p.status === 'accepted' ? 'ok' : p.status === 'sent' ? 'info' : 'neutral';
-export const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : 'Draft, not sent';
+// Drafts created by the site's inquiry form read as new inquiries until they're sent.
+const isInquiry = (p) => p.status === 'draft' && p.source === 'inquiry';
+export const proposalTone = (p) => p.status === 'accepted' ? 'ok' : p.status === 'sent' ? 'info' : isInquiry(p) ? 'warn' : 'neutral';
+export const statusLabel = (p) => p.status === 'accepted' ? `Accepted ${new Date(p.acceptedAt).toLocaleDateString()}` : p.status === 'sent' ? 'Sent, awaiting' : isInquiry(p) ? 'New inquiry' : 'Draft, not sent';
 /** Opens the MSA + SOW this proposal would produce, as a PDF in a new tab. */
 async function previewAgreement(id, btn) {
   const win = window.open('about:blank', '_blank');
@@ -396,7 +398,7 @@ export async function proposalDetail(id) {
   const views = p.activity.filter((a) => a.kind === 'viewed').length;
   const label = p.status === 'accepted'
     ? (sd?.status === 'completed' ? 'Signed' : sd?.status === 'draft' ? 'Accepted · sign the agreement' : sd?.emailedAt ? 'Accepted · agreement sent' : 'Accepted')
-    : p.status === 'sent' ? (views ? `Sent · viewed ${views}×` : 'Sent · not viewed') : 'Draft';
+    : p.status === 'sent' ? (views ? `Sent · viewed ${views}×` : 'Sent · not viewed') : isInquiry(p) ? 'New inquiry · draft' : 'Draft';
   const tone = p.status === 'accepted' ? (sd?.status === 'draft' ? 'warn' : 'ok') : proposalTone(p);
   setFocus({
     crumb: 'Proposal details',

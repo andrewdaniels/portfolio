@@ -1,86 +1,357 @@
 ---
 import site from '../data/site.json';
 import Icon from './Icon.astro';
-const types = site.contact.workTypes;
+import { SCOPES, PACKAGES, priceLabel } from '../../netlify/lib/packages.mjs';
+
+// One card per length; each card holds both versions (design + development, design only)
+// and CSS shows the one for the scope that's picked, so the form works before JS loads.
+const tiers = ['1w', '2w', '1m'].map((t) => ({
+  id: t,
+  variants: SCOPES.map((s) => PACKAGES.find((p) => p.id === `${s.id}-${t}`)!),
+}));
+const calLink = 'https://cal.com/andrew-daniels-design/30min';
 ---
-<dialog class="sheet" id="contact" aria-labelledby="contact-title">
+<dialog class="sheet inquiry-sheet" id="contact" aria-labelledby="contact-title">
   <div class="sheet-inner">
     <div class="sheet-top">
-      <span class="eyebrow">Contact</span>
+      <span class="eyebrow">Start a project</span>
       <button class="icon-btn" data-close aria-label="Close"><Icon name="close" size={18} /></button>
     </div>
     <div tabindex="-1" autofocus class="sheet-body">
-      <h2 id="contact-title" class="h-md">Anything in mind? Let's talk.</h2>
-      <p class="muted" style="margin:10px 0 28px">Tell me a little about what you're building. I usually reply within a day, or you can email <a href={`mailto:${site.email}`} style="color:var(--accent)">{site.email}</a>.</p>
+      <div class="inq-form-view">
+        <h2 id="contact-title" class="h-md">Pick a package. We'll ship it.</h2>
+        <p class="muted inq-lede">Fixed price, fixed timeline. Tell me what you're building and I'll get back to you within 24 hours.</p>
 
-      <form name="contact" method="POST" data-netlify="true" netlify-honeypot="company-url" class="contact-form" data-budgets={JSON.stringify(Object.fromEntries(types.map((t) => [t.value, t.budgets])))}>
-        <input type="hidden" name="form-name" value="contact" />
-        <p hidden><label>Leave empty <input name="company-url" /></label></p>
-        <div class="field"><label for="cf-name">Name</label><input class="input" id="cf-name" name="name" required autocomplete="name" /></div>
-        <div class="field"><label for="cf-email">Email</label><input class="input" id="cf-email" name="email" type="email" required autocomplete="email" /></div>
-        <div class="field">
-          <span class="label">What type of work are you inquiring about?</span>
-          <div class="choices">
-            {types.map((t, i) => (
-              <label class="choice"><input type="radio" name="type-of-work" value={t.value} required={i === 0} /><span>{t.value}</span></label>
-            ))}
+        <form name="contact" method="POST" data-netlify="true" netlify-honeypot="company-url" class="contact-form">
+          <input type="hidden" name="form-name" value="contact" />
+          <input type="hidden" name="package-name" value="" />
+          <input type="hidden" name="budget" value="" />
+          <p hidden><label>Leave empty <input name="company-url" /></label></p>
+
+          <fieldset class="inq-step">
+            <legend class="inq-label">What do you need?</legend>
+            <div class="seg" role="radiogroup">
+              {SCOPES.map((s, i) => (
+                <label class="seg-opt"><input type="radio" name="scope" value={s.id} checked={i === 0} /><span>{s.label}</span></label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset class="inq-step">
+            <legend class="inq-label">Choose a timeline</legend>
+            <div class="pkgs">
+              {tiers.map((t, i) => (
+                <label class="pkg">
+                  <input type="radio" name="tier" value={t.id} required={i === 0} checked={i === 0} />
+                  {t.variants.map((p) => (
+                    <span class="pkg-body" data-scope={p.scope}>
+                      <span class="pkg-top"><span class="pkg-len">{p.length}</span><span class="pkg-dot" aria-hidden="true"><Icon name="check" size={12} /></span></span>
+                      <strong class="pkg-name">{p.name}</strong>
+                      <span class="pkg-price">{priceLabel(p)}</span>
+                      <span class="pkg-blurb">{p.blurb}</span>
+                      <ul class="pkg-incl">{p.includes.map((x) => <li><Icon name="check" size={14} />{x}</li>)}</ul>
+                    </span>
+                  ))}
+                </label>
+              ))}
+            </div>
+            <p class="inq-when" aria-live="polite"></p>
+          </fieldset>
+
+          <div class="inq-grid">
+            <div class="field"><label for="cf-name">Name</label><input class="input" id="cf-name" name="name" required autocomplete="name" /></div>
+            <div class="field"><label for="cf-email">Email</label><input class="input" id="cf-email" name="email" type="email" required autocomplete="email" /></div>
           </div>
+          <div class="field"><label for="cf-company">Company <span class="opt">optional</span></label><input class="input" id="cf-company" name="company" autocomplete="organization" /></div>
+          <div class="field"><label for="cf-msg">What are you building?</label><textarea class="input" id="cf-msg" name="message" placeholder="The product, who it's for, and where you're stuck."></textarea></div>
+          <div class="inq-submit">
+            <button class="btn accent" type="submit">Send inquiry <Icon name="arrow" size={16} /></button>
+            <p class="form-status" role="status"></p>
+          </div>
+          <p class="inq-alt">Hiring full-time, or something else? Email <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+        </form>
+      </div>
+
+      <!-- Shown after sending: the confirmation and the projected timeline -->
+      <div class="inq-done" hidden>
+        <article class="inq-paper">
+          <div class="inq-seal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" /></svg></div>
+          <p class="inq-eyebrow">Inquiry sent</p>
+          <h2 class="inq-title" tabindex="-1">Thanks, <span data-first></span>.</h2>
+          <p class="inq-copy">Andrew will review your inquiry and get back to you within 24 hours. Here's what your project could look like.</p>
+          <div class="inq-summary">
+            <div><span class="inq-k">Package</span><strong data-pkg></strong><span class="inq-sub" data-scope-label></span></div>
+            <div><span class="inq-k">Investment</span><strong data-price></strong><span class="inq-sub" data-length></span></div>
+            <div><span class="inq-k">Earliest start</span><strong data-start></strong><span class="inq-sub" data-end></span></div>
+          </div>
+          <div class="gantt" aria-label="Projected timeline">
+            <div class="gantt-head" data-head></div>
+            <ol class="gantt-rows" data-rows></ol>
+          </div>
+          <p class="inq-foot">Dates are a projection, starting three days from today. Andrew will confirm the start date when replying.</p>
+        </article>
+        <div class="inq-actions">
+          <a class="btn" href={calLink} target="_blank" rel="noopener">Book an intro call <Icon name="arrow" size={16} /></a>
+          <button class="btn ghost" type="button" data-close>Done</button>
         </div>
-        <input type="hidden" name="budget" value="" />
-        <div class="field budget" hidden>
-          <span class="label">Your budget</span>
-          <div class="choices budget-choices"></div>
-        </div>
-        <div class="field"><label for="cf-msg">Project details</label><textarea class="input" id="cf-msg" name="message" placeholder="What are you building, and where are you stuck?"></textarea></div>
-        <button class="btn accent" type="submit">Send inquiry <Icon name="arrow" size={16} /></button>
-        <p class="form-status" role="status"></p>
-      </form>
+      </div>
     </div>
   </div>
 </dialog>
 
-<style>
-  .form-status { margin-top: 14px; font-size: 15px; }
-  .form-status.ok { color: #2fbf71; }
+<style is:global>
+  .inquiry-sheet { width: min(860px, calc(100vw - 32px)); }
+  .inq-lede { margin: 10px 0 28px; max-width: 52ch; }
+  .contact-form fieldset { border: 0; padding: 0; margin: 0 0 24px; min-width: 0; }
+  .inq-label { padding: 0; margin-bottom: 10px; font-size: 14px; font-weight: 500; color: var(--soft); }
+  .opt { color: var(--faint); font-weight: 400; }
+
+  /* scope switch: a segmented control */
+  .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); position: relative; }
+  .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg-opt span { display: grid; place-items: center; height: 38px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--soft); cursor: pointer; white-space: nowrap; transition: background-color .25s var(--ease), color .25s, box-shadow .25s; }
+  .seg-opt input:checked + span { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(16, 20, 22, .08), 0 2px 8px -2px rgba(16, 20, 22, .12); }
+  .seg-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* package cards */
+  .pkgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pkg { position: relative; display: grid; cursor: pointer; border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s, background-color .2s, transform .25s var(--ease); }
+  .pkg:hover { background: var(--surface-2); }
+  .pkg:has(input:checked) { background: var(--bg); box-shadow: inset 0 0 0 2px var(--text), 0 12px 32px -18px rgba(16, 20, 22, .45); }
+  .pkg:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pkg > input { position: absolute; opacity: 0; pointer-events: none; }
+  .pkg-body { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 18px; animation: pkg-swap .35s var(--ease) both; }
+  .contact-form:has(input[name='scope'][value='build']:checked) .pkg-body[data-scope='design'],
+  .contact-form:has(input[name='scope'][value='design']:checked) .pkg-body[data-scope='build'] { display: none; }
+  @keyframes pkg-swap { from { opacity: 0; transform: translateY(4px); } }
+  .pkg-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .pkg-len { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .pkg-dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; transition: all .2s; }
+  .pkg-dot .icon { stroke-width: 3; }
+  .pkg:has(input:checked) .pkg-dot { background: var(--text); color: var(--bg); box-shadow: none; animation: dot-pop .35s var(--ease-spring); }
+  @keyframes dot-pop { from { transform: scale(.4); } }
+  .pkg-name { font-size: 18px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+  .pkg-price { font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .pkg-blurb { font-size: 14px; line-height: 1.45; color: var(--soft); }
+  .pkg-incl { list-style: none; padding: 10px 0 0; margin-top: 4px; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 13px; line-height: 1.35; }
+  .pkg-incl li { display: flex; gap: 6px; align-items: flex-start; }
+  .pkg-incl .icon { flex: none; margin-top: 1px; color: var(--soft); }
+  .inq-when { margin-top: 12px; font-size: 14px; color: var(--soft); min-height: 1.5em; }
+  .inq-when strong { color: var(--text); font-weight: 500; }
+
+  .inq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .inq-submit { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 6px; }
+  .form-status { font-size: 15px; }
   .form-status.err { color: #e5484d; }
+  .inq-alt { margin-top: 22px; font-size: 14px; color: var(--faint); }
+  .inq-alt a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+  .contact-form.sending .btn[type='submit'] { opacity: .6; pointer-events: none; }
+
+  @media (max-width: 760px) {
+    .pkgs { grid-template-columns: 1fr; }
+    .pkg-incl { display: none; }
+    .pkg:has(input:checked) .pkg-incl { display: grid; }
+    .inq-grid { grid-template-columns: 1fr; }
+    .seg { display: grid; }
+    .seg-opt span { padding: 0 10px; }
+  }
+
+  /* ---------------- confirmation (same moves as the proposal acceptance card) */
+  .inq-done { position: relative; padding: 36px 0 4px; }
+  .inq-paper { position: relative; background: var(--bg); border-radius: var(--radius-md); padding: 52px 32px 22px; text-align: center; border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(16, 20, 22, .06), 0 12px 32px -10px rgba(16, 20, 22, .18), 0 32px 64px -32px rgba(16, 20, 22, .2);
+    animation: inq-paper .7s cubic-bezier(.2, .8, .2, 1) both; }
+  .inq-seal { position: absolute; top: 0; left: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: #249689; color: #fff; display: grid; place-items: center; z-index: 2;
+    box-shadow: 0 0 0 6px var(--bg), 0 8px 20px -6px rgba(36, 150, 137, .55); animation: inq-seal .75s cubic-bezier(.3, 1.5, .5, 1) .3s both; }
+  .inq-seal svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .inq-seal path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: inq-draw .4s ease-out .75s forwards; }
+  .inq-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #249689; margin-bottom: 8px; }
+  .inq-title { font-size: clamp(26px, 3vw, 32px); letter-spacing: -.03em; line-height: 1.15; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .inq-title:focus { outline: none; }
+  .inq-copy { color: var(--soft); max-width: 44ch; margin: 0 auto 22px; text-wrap: pretty; }
+  .inq-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: left; margin-bottom: 22px; }
+  .inq-summary > div { display: grid; gap: 2px; padding: 12px 14px; background: var(--surface); border-radius: var(--radius-sm); min-width: 0; }
+  .inq-k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+  .inq-summary strong { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .inq-sub { font-size: 13px; color: var(--soft); }
+  .inq-paper > :not(.inq-seal) { animation: inq-rise .5s ease-out both; }
+  .inq-paper > .inq-eyebrow { animation-delay: .55s; } .inq-paper > .inq-title { animation-delay: .62s; }
+  .inq-paper > .inq-copy { animation-delay: .69s; } .inq-paper > .inq-summary { animation-delay: .8s; }
+  .inq-paper > .gantt { animation-delay: 1s; } .inq-paper > .inq-foot { animation-delay: 2.4s; }
+
+  /* the projected timeline: one row per phase, bars on a business-day grid */
+  .gantt { text-align: left; padding-top: 18px; border-top: 1px solid var(--line); --cols: 5; }
+  .gantt-head { display: grid; grid-template-columns: repeat(var(--cols), 1fr); margin-left: var(--gutter, 38%); font-size: 11px; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px; }
+  .gantt-head span { padding-left: 4px; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .gantt-rows { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+  .g-row { display: grid; grid-template-columns: var(--gutter, 38%) 1fr; align-items: center; gap: 0; min-height: 44px; animation: inq-rise .45s ease-out both; animation-delay: calc(1.15s + var(--i) * .18s); }
+  .g-label { display: grid; gap: 1px; padding-right: 12px; min-width: 0; }
+  .g-label strong { font-size: 14px; font-weight: 600; line-height: 1.25; }
+  .g-label span { font-size: 12px; color: var(--soft); }
+  .g-track { position: relative; height: 28px; border-radius: 6px; background: repeating-linear-gradient(90deg, var(--surface) 0 calc(100% / var(--cols) - 1px), var(--line) calc(100% / var(--cols) - 1px) calc(100% / var(--cols))); }
+  .g-bar { position: absolute; top: 4px; bottom: 4px; left: var(--from); width: var(--w); border-radius: 4px; background: var(--text); transform-origin: left center;
+    animation: inq-bar .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(1.3s + var(--i) * .18s); }
+  .g-row.last .g-bar { background: #249689; }
+  .inq-foot { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--faint); }
+  .inq-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 20px; animation: inq-rise .5s ease-out 2.4s both; }
+  .inq-confetti { position: absolute; pointer-events: none; z-index: 3; will-change: transform, opacity; }
+
+  @keyframes inq-paper { from { opacity: 0; transform: translateY(28px) scale(.97); } }
+  @keyframes inq-seal { 0% { transform: scale(0) rotate(-140deg); } 70% { transform: scale(1.12) rotate(12deg); } 100% { transform: scale(1) rotate(0); } }
+  @keyframes inq-draw { to { stroke-dashoffset: 0; } }
+  @keyframes inq-rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes inq-bar { from { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) {
+    .inq-done *, .pkg-body, .pkg-dot { animation: none !important; }
+    .inq-seal path { stroke-dashoffset: 0; }
+  }
+  @media (max-width: 760px) {
+    .inq-paper { padding: 48px 16px 18px; }
+    .inq-summary { grid-template-columns: 1fr; gap: 2px; }
+    .inq-summary > div { grid-template-columns: 1fr auto; align-items: baseline; padding: 10px 12px; border-radius: 4px; }
+    .inq-summary > div:first-child { border-radius: var(--radius-sm) var(--radius-sm) 4px 4px; }
+    .inq-summary > div:last-child { border-radius: 4px 4px var(--radius-sm) var(--radius-sm); }
+    .inq-k { grid-column: 1 / -1; }
+    .inq-sub { text-align: right; }
+    .gantt { --gutter: 0; }
+    .gantt-head { margin-left: 0; }
+    .g-row { grid-template-columns: 1fr; gap: 6px; padding: 6px 0; }
+    .g-label { grid-auto-flow: column; justify-content: space-between; align-items: baseline; padding: 0; }
+  }
 </style>
 
 <script>
-  const form = document.querySelector<HTMLFormElement>('form.contact-form');
-  if (form) {
-    const budgets: Record<string, string[]> = JSON.parse(form.dataset.budgets || '{}');
-    const wrap = form.querySelector<HTMLElement>('.budget')!;
-    const list = form.querySelector<HTMLElement>('.budget-choices')!;
-    const hidden = form.querySelector<HTMLInputElement>('input[name="budget"]')!;
-    list.addEventListener('change', (e) => { hidden.value = (e.target as HTMLInputElement).value; });
-    form.querySelectorAll<HTMLInputElement>('input[name="type-of-work"]').forEach((r) =>
-      r.addEventListener('change', () => {
-        const opts = budgets[r.value] || [];
-        list.innerHTML = opts
-          .map((b) => `<label class="choice"><input type="radio" name="budget-pick" value="${b}"><span>${b}</span></label>`)
-          .join('');
-        wrap.hidden = !opts.length;
-        hidden.value = '';
-      })
-    );
+  import { PACKAGES, SCOPES, priceLabel, startDate, schedule, workDay } from '../../netlify/lib/packages.mjs';
+
+  const dialog = document.querySelector<HTMLDialogElement>('dialog#contact');
+  const form = dialog?.querySelector<HTMLFormElement>('form.contact-form');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const day = (d: Date, o: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) =>
+    d.toLocaleDateString('en-US', { ...o, timeZone: 'UTC' });
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+  if (dialog && form) {
+    const view = dialog.querySelector<HTMLElement>('.inq-form-view')!;
+    const done = dialog.querySelector<HTMLElement>('.inq-done')!;
+    const when = form.querySelector<HTMLElement>('.inq-when')!;
+    const status = form.querySelector<HTMLElement>('.form-status')!;
+    const picked = () => {
+      const fd = new FormData(form);
+      return PACKAGES.find((p) => p.id === `${fd.get('scope')}-${fd.get('tier')}`)!;
+    };
+
+    // Under the cards: when the chosen package would start and wrap up.
+    const updateWhen = () => {
+      const p = picked();
+      const start = startDate(new Date());
+      const end = workDay(start, p.days);
+      when.innerHTML = `Earliest start <strong>${day(start)}</strong> · ${p.scope === 'build' ? 'live by' : 'handoff by'} <strong>${day(end)}</strong>`;
+    };
+    form.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).name === 'scope' || (e.target as HTMLInputElement).name === 'tier') updateWhen(); });
+    updateWhen();
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const status = form.querySelector<HTMLElement>('.form-status')!;
+      const p = picked();
+      const scope = SCOPES.find((s) => s.id === p.scope)!;
+      const start = startDate(new Date());
+      form.querySelector<HTMLInputElement>('[name="package-name"]')!.value = `${p.name} · ${scope.label}, ${p.length}`;
+      form.querySelector<HTMLInputElement>('[name="budget"]')!.value = priceLabel(p);
+      const fd = new FormData(form);
       status.className = 'form-status';
       status.textContent = 'Sending…';
-      try {
-        const fd = new FormData(form); fd.delete('budget-pick');
-        const body = new URLSearchParams(fd as any).toString();
-        const res = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
-        if (!res.ok) throw new Error(String(res.status));
-        form.reset();
-        wrap.hidden = true;
-        status.classList.add('ok');
-        status.textContent = 'Your inquiry was sent. Talk soon!';
-      } catch {
+      form.classList.add('sending');
+      // Two deliveries: Netlify Forms (the usual email and backup) and the proposals API, which
+      // creates the client as a draft proposal in the dashboard. Either one is enough.
+      const toForms = fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fd as any).toString() })
+        .then((r) => { if (!r.ok) throw new Error(String(r.status)); });
+      const toApi = fetch('/api/proposals/inquiry', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...Object.fromEntries(fd), package: p.id, start: iso(start) }),
+      }).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || String(r.status)); });
+      const [a, b] = await Promise.allSettled([toForms, toApi]);
+      form.classList.remove('sending');
+      if (a.status === 'rejected' && b.status === 'rejected') {
         status.classList.add('err');
-        status.textContent = 'Something went wrong. Please email me directly instead.';
+        status.textContent = (b.reason as Error)?.message && !/^\d+$/.test((b.reason as Error).message) ? (b.reason as Error).message : 'Something went wrong. Please email me directly instead.';
+        return;
       }
+      status.textContent = '';
+      showDone(String(fd.get('name') || '').trim().split(/\s+/)[0] || 'there', p, scope.label, start);
+      form.reset();
+      updateWhen();
     });
+
+    // Closing the sheet after a sent inquiry brings back a fresh form for next time.
+    dialog.addEventListener('close', () => { if (!done.hidden) setTimeout(() => { done.hidden = true; view.hidden = false; }, 450); });
+
+    function showDone(first: string, p: (typeof PACKAGES)[number], scopeLabel: string, start: Date) {
+      const $ = (s: string) => done.querySelector<HTMLElement>(s)!;
+      const end = workDay(start, p.days);
+      $('[data-first]').textContent = first;
+      $('[data-pkg]').textContent = p.name;
+      $('[data-scope-label]').textContent = `${scopeLabel} · ${p.length}`;
+      $('[data-price]').textContent = priceLabel(p);
+      $('[data-length]').textContent = p.priceMax ? 'Final price set after scoping' : 'Fixed price';
+      $('[data-start]').textContent = day(start);
+      $('[data-end]').textContent = `${p.scope === 'build' ? 'Live' : 'Handoff'} by ${day(end)}`;
+
+      // Timeline: a column per business day (per week for the month), a bar per phase.
+      const gantt = $('.gantt');
+      const weeks = p.days > 10;
+      const cols = weeks ? p.days / 5 : p.days;
+      gantt.style.setProperty('--cols', String(cols));
+      $('[data-head]').replaceChildren(...Array.from({ length: cols }, (_, i) => {
+        const s = document.createElement('span');
+        const d = workDay(start, i + 1);
+        s.textContent = weeks ? `Wk ${i + 1}` : cols > 5 ? day(d, { day: 'numeric' }) : `${day(d, { weekday: 'short' }).slice(0, 2)} ${day(d, { day: 'numeric' })}`;
+        s.title = day(d);
+        if (weeks) s.title = `Week of ${day(workDay(start, i * 5 + 1))}`;
+        return s;
+      }));
+      const rows = schedule(p, start);
+      $('[data-rows]').replaceChildren(...rows.map((ph, i) => {
+        const li = document.createElement('li');
+        li.className = 'g-row' + (i === rows.length - 1 ? ' last' : '');
+        li.style.setProperty('--i', String(i));
+        const range = ph.from === ph.to ? day(ph.start, { month: 'short', day: 'numeric' }) : `${day(ph.start, { month: 'short', day: 'numeric' })} – ${day(ph.end, { month: 'short', day: 'numeric' })}`;
+        li.innerHTML = `<div class="g-label"><strong></strong><span>${range}</span></div><div class="g-track"><i class="g-bar"></i></div>`;
+        li.querySelector('strong')!.textContent = ph.name;
+        li.title = ph.detail;
+        const bar = li.querySelector<HTMLElement>('.g-bar')!;
+        bar.style.setProperty('--from', `calc(${((ph.from - 1) / p.days) * 100}% + 3px)`);
+        bar.style.setProperty('--w', `calc(${((ph.to - ph.from + 1) / p.days) * 100}% - 6px)`);
+        return li;
+      }));
+
+      view.hidden = true;
+      done.hidden = false;
+      // Restart the entrance animations every time.
+      done.querySelectorAll<HTMLElement>('*').forEach((el) => { el.style.animationName = 'none'; void el.offsetWidth; el.style.animationName = ''; });
+      dialog!.querySelector('.sheet-body')?.scrollTo(0, 0);
+      $('.inq-title').focus({ preventScroll: true });
+      if (!reduceMotion) setTimeout(() => confetti($('.inq-seal'), done), 620);
+    }
+  }
+
+  function confetti(from: HTMLElement, layer: HTMLElement) {
+    const colors = ['#101416', '#d45509', '#2563eb', '#249689', '#f2b705', '#e3e8ec'];
+    const box = layer.getBoundingClientRect(), o = from.getBoundingClientRect();
+    const x0 = o.left - box.left + o.width / 2, y0 = o.top - box.top + o.height / 2;
+    for (let i = 0; i < 42; i++) {
+      const bit = document.createElement('i');
+      bit.className = 'inq-confetti';
+      const w = 5 + Math.random() * 5;
+      Object.assign(bit.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: (Math.random() < .5 ? w : w * .45) + 'px',
+        background: colors[i % colors.length], borderRadius: Math.random() < .35 ? '50%' : '2px' });
+      layer.append(bit);
+      const a = (-90 + (Math.random() - .5) * 200) * Math.PI / 180, dist = 70 + Math.random() * 120;
+      const dx = Math.cos(a) * dist, dy = Math.sin(a) * dist, spin = (Math.random() - .5) * 720;
+      bit.animate([
+        { transform: 'translate(-50%,-50%) rotate(0) scale(.6)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: .45 },
+        { transform: `translate(calc(-50% + ${dx * 1.25}px), calc(-50% + ${dy + 140}px)) rotate(${spin}deg) scale(.9)`, opacity: 0 },
+      ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' }).finished.then(() => bit.remove());
+    }
   }
 </script>
