@@ -106,31 +106,6 @@
       "icon": "dribbble"
     }
   ],
-  "contact": {
-    "workTypes": [
-      {
-        "value": "Full-Time",
-        "budgets": [
-          "$160k – $200k + equity",
-          "$225k – $300k"
-        ]
-      },
-      {
-        "value": "Part-Time Contract Work",
-        "budgets": [
-          "$12k / mo",
-          "$18k / mo"
-        ]
-      },
-      {
-        "value": "Fractional Consulting",
-        "budgets": [
-          "$12k / mo",
-          "$18k / mo"
-        ]
-      }
-    ]
-  },
   "photo": "/media/andrew-face.webp",
   "heroPhoto": "/media/andrew-cutout.webp"
 }

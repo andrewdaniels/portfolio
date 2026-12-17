@@ -9,7 +9,8 @@ Andrew Daniels' portfolio. It's a static [Astro](https://astro.build) site deplo
 | Case studies | `src/content/projects/<slug>.md` | `/projects/<slug>` |
 | Blog posts | `src/content/posts/<slug>.md` | `/blog/<slug>` |
 | Feed updates ("shipped" shots) | `src/content/shots/<slug>.md` | `/feed` |
-| Bio, stats, clients, socials, contact budgets | `src/data/site.json` | everywhere |
+| Bio, stats, clients, socials | `src/data/site.json` | everywhere |
+| Inquiry packages (prices, timelines) | `netlify/lib/packages.mjs` | Contact sheet, inquiry API |
 | Work history | `src/data/work.json` | About sheet, home |
 | Testimonials | `src/data/testimonials.json` | home |
 | Images | `public/media/<project>/…` | `/media/…` |
@@ -32,7 +33,7 @@ npm run build    # outputs to dist/
 
 ## Notes
 
-- Contact form submissions go to **Netlify Forms** (Netlify → Project → Forms).
+- Contact form submissions go to **Netlify Forms** (Netlify → Project → Forms) and to `POST /api/proposals/inquiry`, which creates the client as a draft proposal (marked "New inquiry" in `/sign/admin`) with the package's timeline and price, and emails Andrew a link to it.
 - Old Webflow URLs keep working. `/projects/<slug>` is unchanged, and `/project`, `/about` and `/contact` are handled (see `netlify.toml`).
 
 ## E-signature tool
