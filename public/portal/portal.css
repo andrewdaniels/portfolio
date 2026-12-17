@@ -129,3 +129,22 @@ dialog.sp-sheet::backdrop { background: rgba(16,20,22,.32); }
 .client-name { flex: 1; min-width: 200px; font-size: 28px !important; font-weight: 700; letter-spacing: -.02em; border: 0 !important; background: transparent !important; padding: 4px 0 !important; }
 .client-name:focus { box-shadow: none; border-bottom: 1px solid var(--ink) !important; border-radius: 0 !important; }
 .save-state { min-width: 110px; text-align: right; }
+
+/* Date and time pickers inside the project space */
+.sp-row3 div.f { display: grid; gap: 6px; font-size: 13px; font-weight: 500; margin: 0; align-content: start; }
+.sp-row3 .dp, .sp-row3 .dp-btn { width: 100%; }
+.sp-row3 .dp-btn { border-radius: var(--r); padding: 9px 10px; justify-content: flex-start; }
+.sp-add .dp { flex: 0 0 auto; }
+.sp-add .dp-btn { border-radius: var(--r); padding: 7px 10px; }
+.sp-row3 .f:nth-child(2) .dp-pop { left: auto; right: -40px; }
+.tp-pop { width: 220px; padding: 8px 8px 12px; }
+.tp-pop .dp-foot { margin: 8px -8px 0; padding: 12px 12px 0; }
+.tp-list { max-height: 260px; overflow-y: auto; display: grid; gap: 2px; }
+.tp-slot { appearance: none; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; text-align: left; padding: 8px 12px; border-radius: 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tp-slot:hover { background: var(--hover); }
+.tp-slot.on { background: var(--ink); color: var(--on-ink); font-weight: 700; }
+
+/* Right column: one card, sections split by divider lines */
+.sp-side { gap: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.sp-side > .sp-card { border: 0; border-radius: 0; background: none; }
+.sp-side > .sp-card + .sp-card { border-top: 1px solid var(--line); }

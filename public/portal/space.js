@@ -4,6 +4,7 @@
 //
 //   projectSpace({ data, editable, onSave(data), onToggleAction(action), api })
 import { h } from '/sign/esign.js';
+import { datePicker, timePicker } from '/sign/admin/datepicker.js';
 import { gantt, shortRange, longDate, today } from '/portal/gantt.js';
 import { richText, richView } from '/portal/richtext.js';
 
@@ -148,7 +149,7 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
   }
   function addAction() {
     const text = h('input', { type: 'text', placeholder: 'Add an action item', 'aria-label': 'New action item' });
-    const due = h('input', { type: 'date', 'aria-label': 'Due date' });
+    const due = datePicker('', { placeholder: 'Due date' });
     const owner = h('select', { 'aria-label': 'Who' }, h('option', { value: 'client' }, 'Client'), h('option', { value: 'andrew' }, 'You'));
     return h('form', { class: 'sp-add', onsubmit: (e) => {
       e.preventDefault();
@@ -156,7 +157,7 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
       d.actions.push({ id: uid(), text: text.value.trim(), due: due.value, owner: owner.value, done: false });
       changed(); actionList();
       setTimeout(() => actionsBody.querySelector('.sp-add input')?.focus());
-    } }, text, due, owner, h('button', { class: 'btn sm' }, 'Add'));
+    } }, text, due.el, owner, h('button', { class: 'btn sm' }, 'Add'));
   }
   actionList();
   const actions = card('Action items', null, actionsBody);
@@ -236,7 +237,7 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
         p.links?.length ? h('div', {}, h('h3', {}, 'Deliverables and links'), h('ul', { class: 'sp-list' }, p.links.map((l) => h('li', {}, ext(l.url, l.label || l.url))))) : null));
     }
     const name = h('input', { type: 'text', value: p.name, 'aria-label': 'Phase name', class: 'sp-title-input' });
-    const start = h('input', { type: 'date', value: p.start }), end = h('input', { type: 'date', value: p.end });
+    const start = datePicker(p.start, { placeholder: 'Start' }), end = datePicker(p.end, { placeholder: 'End' });
     const status = h('select', {}, Object.entries(STATUS).map(([k, v]) => h('option', { value: k, selected: (p.status || 'planned') === k }, v)));
     const editor = richText({ html: p.summary, placeholder: 'What happens in this phase, what was done, and where to find it. Paste a summary or links here.', onInput: (v) => { p.summary = v; } });
     const linksUl = h('ul', { class: 'sp-list' });
@@ -252,7 +253,7 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
     } }, ll, lu, h('button', { class: 'btn sm' }, 'Add'));
     const dlg = sheet('Phase', h('div', { class: 'sp-stack' },
       name,
-      h('div', { class: 'sp-row3' }, h('label', { class: 'f' }, 'Starts', start), h('label', { class: 'f' }, 'Ends', end), h('label', { class: 'f' }, 'Status', status)),
+      h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Starts', start.el), h('div', { class: 'f' }, 'Ends', end.el), h('label', { class: 'f' }, 'Status', status)),
       h('div', {}, h('h3', {}, 'Summary'), editor),
       h('div', {}, h('h3', {}, 'Deliverables and links'), linksUl, addLink)),
       [h('button', { type: 'button', class: 'link-btn danger', onclick: () => { if (confirm(`Delete "${p.name}"?`)) { d.phases.splice(d.phases.indexOf(p), 1); dlg.close(); } } }, 'Delete phase'),
@@ -275,14 +276,14 @@ export function projectSpace({ data, editable = false, onSave = () => {}, onTogg
         e.notes ? richView(e.notes) : h('p', { class: 'muted' }, e.date >= today() ? 'Notes will be added after the meeting.' : 'No notes for this one.')));
     }
     const title = h('input', { type: 'text', value: e.title, placeholder: 'Kickoff call, design review…', class: 'sp-title-input', 'aria-label': 'Title' });
-    const date = h('input', { type: 'date', value: e.date }), time = h('input', { type: 'time', value: e.time });
+    const date = datePicker(e.date, { placeholder: 'Date' }), time = timePicker(e.time, { placeholder: 'Time' });
     const kind = h('select', {}, [['meeting', 'Meeting'], ['update', 'Update'], ['milestone', 'Milestone']].map(([k, v]) => h('option', { value: k, selected: e.kind === k }, v)));
     const link = h('input', { type: 'url', value: e.link, placeholder: 'Google Meet or other video link' });
     const notes = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
     let removed = false;
     const dlg = sheet(isNew ? 'New meeting or update' : 'Meeting or update', h('div', { class: 'sp-stack' },
       title,
-      h('div', { class: 'sp-row3' }, h('label', { class: 'f' }, 'Date', date), h('label', { class: 'f' }, 'Time', time), h('label', { class: 'f' }, 'Type', kind)),
+      h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Date', date.el), h('div', { class: 'f' }, 'Time', time.el), h('label', { class: 'f' }, 'Type', kind)),
       h('label', { class: 'f' }, 'Video link', link),
       h('div', {}, h('h3', {}, 'Notes'), notes)),
       [isNew ? null : h('button', { type: 'button', class: 'link-btn danger', onclick: () => { removed = true; d.events = d.events.filter((x) => x !== e); dlg.close(); } }, 'Delete'),

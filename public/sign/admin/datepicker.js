@@ -50,7 +50,52 @@ export function datePicker(value = '', { placeholder = 'Pick a date' } = {}) {
   function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
   const outside = (e) => { if (!wrap.contains(e.target)) close(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : close()));
-  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); btn.focus(); } });
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } });
+  showText();
+  return { el: wrap, get value() { return current; }, set value(v) { current = v || ''; showText(); } };
+}
+
+// The matching time picker: same pill button, with a list of times every 15 minutes.
+// Value is HH:MM (24 hour) or ''.
+const timeLabel = (t) => {
+  if (!/^\d{2}:\d{2}$/.test(t || '')) return '';
+  const [hh, mm] = t.split(':').map(Number);
+  return `${(hh % 12) || 12}:${pad(mm)} ${hh < 12 ? 'AM' : 'PM'}`;
+};
+
+export function timePicker(value = '', { placeholder = 'Pick a time', step = 15 } = {}) {
+  let current = value || '';
+  const text = h('span', {});
+  const btn = h('button', { type: 'button', class: 'dp-btn', 'aria-haspopup': 'listbox' });
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/></svg>';
+  btn.append(text);
+  const pop = h('div', { class: 'dp-pop tp-pop', role: 'dialog', 'aria-label': 'Choose a time', hidden: true });
+  const wrap = h('div', { class: 'dp' }, btn, pop);
+  const showText = () => { text.textContent = timeLabel(current) || placeholder; btn.classList.toggle('empty', !current); };
+  const slots = [];
+  for (let m = 0; m < 24 * 60; m += step) slots.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
+
+  function render() {
+    const list = h('div', { class: 'tp-list', role: 'listbox' }, slots.map((t) =>
+      h('button', { type: 'button', role: 'option', class: `tp-slot${t === current ? ' on' : ''}`, 'aria-selected': String(t === current),
+        onclick: () => { current = t; showText(); close(); } }, timeLabel(t))));
+    pop.replaceChildren(list,
+      h('div', { class: 'dp-foot' },
+        h('span', { class: 'dp-sel' }, timeLabel(current) || 'No time'),
+        h('span', { class: 'dp-spacer' }),
+        current ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { current = ''; showText(); close(); } }, 'Clear') : null,
+        h('button', { type: 'button', class: 'btn ghost sm', onclick: close }, 'Cancel')));
+    // Scroll to the chosen time, or to 9 AM.
+    requestAnimationFrame(() => {
+      const target = list.querySelector('.tp-slot.on') || list.children[Math.round((9 * 60) / step)];
+      if (target) list.scrollTop = target.offsetTop - list.clientHeight / 2 + target.clientHeight / 2;
+    });
+  }
+  function open() { render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('pointerdown', outside), 0); }
+  function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); }
+  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  btn.addEventListener('click', () => (pop.hidden ? open() : close()));
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } });
   showText();
   return { el: wrap, get value() { return current; }, set value(v) { current = v || ''; showText(); } };
 }
