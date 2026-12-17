@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Client portal · Andrew Daniels Design</title>
+  <link rel="icon" type="image/png" href="/sign/favicon-64.png">
+  <link rel="apple-touch-icon" href="/sign/apple-touch-icon.png">
+  <script src="/sign/theme.js"></script>
+  <link rel="stylesheet" href="/sign/esign.css">
+  <link rel="stylesheet" href="/sign/loader.css">
+  <link rel="stylesheet" href="/portal/portal.css">
+  <script type="module" src="/sign/loader.js"></script>
+</head>
+<body class="admin">
+  <header class="top dash-top portal-top">
+    <a class="dash-title" href="/portal/"><img class="avatar" src="/sign/icon-256.png" alt="">Client portal</a>
+    <span class="spacer"></span>
+    <span class="who" id="who" hidden></span>
+    <span class="theme-slot"></span>
+    <button class="btn ghost sm" id="outBtn" type="button" hidden>Sign out</button>
+  </header>
+  <main class="wrap" id="app"><pl-loader label="Loading…"></pl-loader></main>
+
+<script type="module">
+import { h } from '/sign/esign.js';
+import { loader } from '/sign/loader.js';
+import { LOGIN_ART } from '/sign/login-art.js';
+import { projectSpace } from '/portal/space.js';
+
+const app = document.getElementById('app');
+const q = new URLSearchParams(location.search);
+const api = async (path, opts = {}) => {
+  const res = await fetch(`/api/portal/${path}`, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(out.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
+  return out;
+};
+const safeNext = (n) => (n && /^\/portal\/f\/[a-f0-9]{18}\//.test(n) ? n : '');
+
+/** Email sign-in: sends a one-time link. Same look as the dashboard sign-in. */
+function signIn(note = '', isError = false) {
+  document.body.classList.add('locked');
+  document.getElementById('who').hidden = document.getElementById('outBtn').hidden = true;
+  const email = h('input', { type: 'email', id: 'em', autocomplete: 'email', placeholder: 'you@company.com', required: true });
+  const msg = h('div', { role: 'status' }, note ? h('div', { class: `msg ${isError ? 'err' : 'ok'}` }, note) : null);
+  const btn = h('button', { class: 'btn block' }, 'Email me a sign-in link');
+  const form = h('form', { class: 'card login-card', onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      await api('request', { method: 'POST', body: JSON.stringify({ email: email.value }) });
+      form.replaceChildren(h('img', { class: 'login-mark', src: '/sign/icon-256.png', alt: '' }), h('h1', {}, 'Check your email'),
+        h('p', { class: 'muted' }, `If ${email.value} is on a project team, a sign-in link is on its way. It works once and expires in 15 minutes.`),
+        h('button', { type: 'button', class: 'btn ghost block', onclick: () => signIn() }, 'Use a different email'));
+    } catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); btn.disabled = false; btn.textContent = 'Email me a sign-in link'; }
+  } },
+    h('img', { class: 'login-mark', src: '/sign/icon-256.png', alt: '' }),
+    h('h1', {}, 'Your project portal'),
+    h('p', { class: 'muted' }, 'Enter your work email and we\u2019ll send you a link to sign in. No password needed.'),
+    h('label', { class: 'sr-only', for: 'em' }, 'Email'), email, btn, msg,
+    h('p', { class: 'login-foot' }, 'Andrew Daniels Design'));
+  const art = h('div', { class: 'login-art' }); art.innerHTML = LOGIN_ART;
+  app.replaceChildren(h('div', { class: 'login' }, art, form));
+  email.focus();
+}
+
+async function open(me) {
+  document.body.classList.remove('locked');
+  const who = document.getElementById('who'), out = document.getElementById('outBtn');
+  who.textContent = me.email; who.hidden = out.hidden = false;
+  out.onclick = async () => { await api('logout', { method: 'POST' }).catch(() => {}); signIn('You\u2019re signed out.'); };
+  if (!me.clients.length) {
+    app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card done-card' }, h('h1', {}, 'Nothing here yet'),
+      h('p', { class: 'muted' }, 'Your email isn\u2019t on a project team right now. If you think it should be, reply to any email from Andrew.'))));
+    return;
+  }
+  let id = q.get('c');
+  try { id = id || localStorage.getItem('portal-client'); } catch {}
+  if (!me.clients.some((c) => c.id === id)) id = me.clients[0].id;
+  try { localStorage.setItem('portal-client', id); } catch {}
+  app.replaceChildren(loader('Loading your project…'));
+  let data;
+  try { data = await api(`client?id=${id}`); }
+  catch (e) { if (e.status === 401) return signIn('Your session ended. Sign in again.', true); app.replaceChildren(h('div', { class: 'msg err' }, e.message)); return; }
+  const space = projectSpace({
+    data, editable: false,
+    onToggleAction: (a) => api('action', { method: 'POST', body: JSON.stringify({ clientId: data.id, actionId: a.id, done: a.done }) }),
+  });
+  const switcher = me.clients.length > 1 ? h('select', { class: 'client-switch', 'aria-label': 'Project', onchange: (e) => { try { localStorage.setItem('portal-client', e.target.value); } catch {} q.set('c', e.target.value); history.replaceState(null, '', `?${q}`); open(me); } },
+    me.clients.map((c) => h('option', { value: c.id, selected: c.id === data.id }, c.name))) : null;
+  app.replaceChildren(h('div', { class: 'portal-title' }, h('h1', {}, data.name), switcher || ''), space.el);
+}
+
+async function start() {
+  const token = q.get('login');
+  if (token) {
+    q.delete('login'); history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : ''));
+    try { await api('verify', { method: 'POST', body: JSON.stringify({ token }) }); }
+    catch (e) { return signIn(e.message, true); }
+  }
+  try {
+    const me = await api('me');
+    const next = safeNext(q.get('next'));
+    if (next) return location.replace(next);
+    open(me);
+  } catch (e) {
+    if (e.status === 401) signIn(q.get('next') ? 'Sign in to open that file.' : '');
+    else app.replaceChildren(h('div', { class: 'msg err' }, e.message));
+  }
+}
+start();
+</script>
+</body>
+</html>

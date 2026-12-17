@@ -157,6 +157,12 @@
     Referrer-Policy = "no-referrer"
 
 [[headers]]
+  for = "/portal/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
   for = "/proposal/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
