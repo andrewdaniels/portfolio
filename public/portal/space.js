@@ -42,7 +42,7 @@ const table = (cols, rows, opts = {}) => h('div', { class: 'sp-table-scroll' }, 
   h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.cls || '', scope: 'col' }, c.label || '')))),
   h('tbody', {}, rows)));
 
-export function projectSpace({ data, editable = false, title = null, menu = [], onSave = () => {}, onToggleAction, api }) {
+export function projectSpace({ data, editable = false, title = null, status = null, menu = [], onSave = () => {}, onToggleAction, api }) {
   const d = data;
   d.phases ||= []; d.events ||= []; d.actions ||= []; d.links ||= []; d.members ||= []; d.files ||= []; d.documents ||= [];
   const changed = () => onSave(d);
@@ -413,6 +413,7 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
   }
   drawMeta();
   const actions = h('div', { class: 'sp-actions' },
+    status,
     canImport ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import a proposal or document' }) : null,
     editable ? pbtn('Add phase', { style: 'neutral', lead: 'calendarPlus', onclick: startAddPhase }) : null,
     editable ? h('span', { class: 'sp-vsep', 'aria-hidden': 'true' }) : null,
@@ -584,10 +585,12 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
       add(panes.events, eventsSection);
       if (teamSection) add(panes.team, teamSection);
       mbar.prepend(avatarsEl);
+      if (status) mbar.prepend(status);
     } else {
       add(side, eventsSection);
       if (teamSection) add(side, teamSection);
       actions.insertBefore(avatarsEl, actions.lastChild?.classList?.contains('pb-primary') ? actions.lastChild : null);
+      if (status) actions.prepend(status);
     }
     show(current);
   }

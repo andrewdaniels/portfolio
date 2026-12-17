@@ -110,7 +110,8 @@ export async function clientPage(id) {
   });
   const space = projectSpace({
     data, editable: true, onSave: save, api,
-    title: h('div', { class: 'sp-name-row' }, name, state),
+    title: h('div', { class: 'sp-name-row' }, name),
+    status: state,
     menu: [
       { icon: 'external', label: 'Open the client portal', href: portalLink, external: true },
       { icon: 'copy', label: 'Copy portal link', onclick: () => navigator.clipboard?.writeText(portalLink) },
