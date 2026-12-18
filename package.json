@@ -9,6 +9,7 @@
     "preview": "astro preview"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@netlify/blobs": "^11.1.13",
     "@pdf-lib/fontkit": "^1.1.1",
     "astro": "^7.4.5",

@@ -19,6 +19,7 @@ import { env, sha256, newId, newToken, safeEqual, esc, sendEmail } from '../lib/
 import { appOrigin } from '../lib/origin.mjs';
 import { inviteEmail, signInEmail, meetingEmail, presentationEmail, fmtDay } from '../lib/emails.mjs';
 import { workDay, startDate } from '../lib/packages.mjs';
+import { digestNotes } from '../lib/notes.mjs';
 
 export const config = { path: '/api/portal/*' };
 
@@ -107,11 +108,11 @@ function cleanClient(d, prev) {
     events: (Array.isArray(d.events) ? d.events : []).slice(0, 200).map((e) => ({
       id: str(e.id, 20).replace(/\W/g, '') || newId(), date: day(e.date), time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '',
       kind: ['meeting', 'update', 'milestone'].includes(e.kind) ? e.kind : 'meeting',
-      title: str(e.title, 200), link: cleanUrl(e.link), notes: cleanHtml(e.notes),
+      title: str(e.title, 200), link: cleanUrl(e.link), notes: cleanHtml(e.notes), transcript: str(e.transcript, 60000),
     })).filter((e) => e.date && e.title),
     actions: (Array.isArray(d.actions) ? d.actions : []).slice(0, 200).map((a) => ({
       id: str(a.id, 20).replace(/\W/g, '') || newId(), text: str(a.text, 400), due: day(a.due),
-      owner: a.owner === 'andrew' ? 'andrew' : 'client', done: !!a.done, doneAt: a.done ? str(a.doneAt, 40) || new Date().toISOString() : '',
+      owner: a.owner === 'andrew' ? 'andrew' : 'client', eventId: str(a.eventId, 20).replace(/\W/g, ''), done: !!a.done, doneAt: a.done ? str(a.doneAt, 40) || new Date().toISOString() : '',
     })).filter((a) => a.text),
     links: cleanLinks(d.links, 60),
     proposalIds: (Array.isArray(d.proposalIds) ? d.proposalIds : prev?.proposalIds || []).filter(validId).slice(0, 100),
@@ -280,6 +281,18 @@ async function adminNotify(req) {
   return json({ ok: true, sent: people.map((x) => x.email) });
 }
 
+/** Pasted meeting notes -> summary HTML and suggested action items. Nothing is saved here. */
+async function adminDigest(req) {
+  const b = await req.json().catch(() => ({}));
+  const c = validId(b.id) ? await loadClient(b.id) : null;
+  try {
+    return json(await digestNotes(b.text, { date: day(b.date), title: str(b.title, 200), client: c?.name || '' }));
+  } catch (err) {
+    console.error('digest', err);
+    return fail(err.status ? 'Couldn\u2019t read the notes right now. Try again in a minute.' : err.message, 400);
+  }
+}
+
 async function verify(req) {
   const b = await req.json().catch(() => ({}));
   const token = str(b.token, 100);
@@ -322,7 +335,7 @@ async function clientView(req, q) {
   if (!c) return fail('Not found.', 404);
   return json({
     id: c.id, name: c.name, email: s.email, members: c.members.map(({ email, name }) => ({ email, name })),
-    phases: c.phases, events: c.events, actions: c.actions, links: c.links, files: fileView(c),
+    phases: c.phases, events: c.events.map(({ transcript, ...e }) => e), actions: c.actions, links: c.links, files: fileView(c),
     documents: await documentsFor(c, appOrigin(req), false),
     owner: env('ESIGN_SENDER_NAME', 'Andrew Daniels'),
   });
@@ -528,6 +541,7 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'admin/delete') return await adminDelete(req);
     if (req.method === 'POST' && route === 'admin/invite') return await adminInvite(req);
     if (req.method === 'POST' && route === 'admin/notify') return await adminNotify(req);
+    if (req.method === 'POST' && route === 'admin/digest') return await adminDigest(req);
     if (req.method === 'POST' && route === 'admin/upload') return await adminUpload(req, q);
     if (req.method === 'POST' && route === 'admin/delete-files') return await adminDeleteFiles(req);
     if (req.method === 'POST' && route === 'admin/file-cookie') return adminFileCookie();
