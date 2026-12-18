@@ -448,9 +448,11 @@ html[data-theme='dark'] .dropzone:hover, html[data-theme='dark'] .dropzone.over 
   font: inherit; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); min-height: 0; }
 .nt-text:focus { outline: none; box-shadow: 0 2px 0 -1px var(--line-strong); }
 .nt-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.nt-owner { padding: 2px; border-radius: 999px; }
-.nt-owner button { padding: 4px 12px; border-radius: 999px; font-size: 12px; }
-.nt-meta .dp-btn { border-radius: 999px; padding: 5px 12px; font-size: 12px; min-height: 0; }
+/* Client/You and the date: same 32px height, 8px corners, so their tops and bottoms line up. */
+.nt-meta { align-items: stretch; }
+.nt-owner { height: 32px; box-sizing: border-box; padding: 2px; border-radius: 8px; align-items: stretch; }
+.nt-owner button { padding: 0 12px; border-radius: 6px; font-size: 12px; line-height: 1; }
+.nt-meta .dp-btn { height: 32px; box-sizing: border-box; border-radius: 8px; padding: 0 12px; font-size: 12px; line-height: 1; min-height: 0; }
 .nt-tick { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); }
 .nt-row:has(.nt-tick:not(:checked)) .nt-main { opacity: .45; }
 .nt-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
