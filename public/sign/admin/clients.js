@@ -79,6 +79,7 @@ export async function clientPage(id) {
     },
     deleteFiles: (path) => capi('delete-files', { method: 'POST', body: JSON.stringify({ id: data.id, path }) }),
     invite: async (emails, message = "") => { await saving; await needId(); await capi('client', { method: 'POST', body: JSON.stringify(data) }); return capi('invite', { method: 'POST', body: JSON.stringify({ id: data.id, emails, message }) }); },
+    notify: async (b) => { await saving; await needId(); await capi('client', { method: 'POST', body: JSON.stringify(data) }); return capi('notify', { method: 'POST', body: JSON.stringify({ id: data.id, ...b }) }); },
     importable: () => capi('importable', { headers: {} }),
     importItem: async (kind, itemId) => {
       await saving;

@@ -7,6 +7,7 @@ import { getStore } from '@netlify/blobs';
 import { env, newId, newToken, safeEqual, esc, sendEmail, emailShell, button, createSignDoc, fmtDate } from '../lib/esign.mjs';
 import { buildSow, money } from '../lib/sow.mjs';
 import { packageById, priceLabel, SCOPES, startDate, schedule } from '../lib/packages.mjs';
+import { inquiryEmail } from '../lib/emails.mjs';
 import { appOrigin } from '../lib/origin.mjs';
 
 export const config = { path: '/api/proposals/*' };
@@ -475,6 +476,16 @@ async function inquiry(req, context) {
         ${button(`${origin}/sign/admin/#proposal/${p.id}`, 'Open the draft proposal')}`, origin),
     });
   } catch (e) { console.error('Inquiry email failed:', e); }
+
+  // A receipt to the person who asked: what they sent and when they'll hear back.
+  try {
+    const end = phases.length ? phases[phases.length - 1].end : null;
+    const m = inquiryEmail({ name, company, message, packageName: pkg.name, scopeLabel: scope.label, price, length: pkg.length, start: isoDay(start), end: end ? isoDay(end) : '' });
+    await sendEmail({
+      to: `${name} <${email}>`, from: env('PORTAL_FROM_EMAIL', 'Andrew Daniels <hello@mail.andrewdaniels.design>'), replyTo: `${p.sender.name} <${p.sender.email}>`,
+      subject: m.subject, html: m.html, text: m.text,
+    });
+  } catch (e) { console.error('Inquiry receipt failed:', e); }
   return json({ ok: true, start: isoDay(start) });
 }
 

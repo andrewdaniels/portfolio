@@ -143,7 +143,7 @@ export const winAnsi = (s) =>
 export { dataUrlToBytes, PDFDocument };
 
 /** Sends an email through Resend's REST API. */
-export async function sendEmail({ to, subject, html, attachments, replyTo }) {
+export async function sendEmail({ to, subject, html, text, attachments, replyTo, from }) {
   const key = env('RESEND_API_KEY');
   if (!key && process.env.NETLIFY_DEV === 'true') {
     // Local `netlify dev` without a Resend key: print the email instead of sending it.
@@ -155,11 +155,12 @@ export async function sendEmail({ to, subject, html, attachments, replyTo }) {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: env('ESIGN_FROM_EMAIL', 'Andrew Daniels Design <sign@mail.uncomn.co>'),
+      from: from || env('ESIGN_FROM_EMAIL', 'Andrew Daniels Design <sign@mail.uncomn.co>'),
       to: Array.isArray(to) ? to : [to],
       reply_to: replyTo,
       subject,
       html,
+      text,
       attachments,
     }),
   });

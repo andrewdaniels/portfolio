@@ -15,8 +15,9 @@
 // Uses the same env vars as the other functions (ESIGN_ADMIN_PASSWORD, RESEND_API_KEY, ...).
 import { getStore } from '@netlify/blobs';
 import { portalStore, readCookie, emailIndex as loadIndex, clientSession, ownerCookieValue } from '../lib/portal.mjs';
-import { env, sha256, newId, newToken, safeEqual, esc, sendEmail, emailShell, button } from '../lib/esign.mjs';
+import { env, sha256, newId, newToken, safeEqual, esc, sendEmail } from '../lib/esign.mjs';
 import { appOrigin } from '../lib/origin.mjs';
+import { inviteEmail, signInEmail, meetingEmail, presentationEmail, fmtDay } from '../lib/emails.mjs';
 import { workDay, startDate } from '../lib/packages.mjs';
 
 export const config = { path: '/api/portal/*' };
@@ -203,19 +204,80 @@ async function requestLink(req, context) {
   return done;
 }
 
-/** Emails a one-time sign-in link. `invite` words it as an invitation from Andrew. */
-async function emailLink(origin, email, invite, clientName = '', note = '') {
+// Branded emails go out from Andrew's own domain; replies come back to him.
+const brandFrom = () => env('PORTAL_FROM_EMAIL', 'Andrew Daniels <hello@mail.andrewdaniels.design>');
+const replyTo = () => env('ESIGN_SENDER_EMAIL') || undefined;
+const firstNames = (members) => members.map((m) => (m.name || m.email.split('@')[0]).trim().split(/\s+/)[0]);
+
+/** Emails a one-time sign-in link. `invite` sends the branded portal invite with the project's timeline. */
+async function emailLink(origin, email, invite, client = null, note = '') {
   const token = newToken();
   await store().setJSON(`login/${sha256(token)}.json`, { email, exp: new Date(Date.now() + (invite ? 7 * 864e5 : 15 * 60_000)).toISOString() });
   const url = `${origin}/portal/?login=${token}`;
-  const name = env('ESIGN_SENDER_NAME', 'Andrew Daniels');
-  await sendEmail({
-    to: email, replyTo: env('ESIGN_SENDER_EMAIL') || undefined,
-    subject: invite ? `${name} invited you to the ${clientName || 'project'} portal` : 'Your sign-in link',
-    html: emailShell(invite
-      ? `<p>Hi,</p><p>${esc(name)} invited you to the project portal for <strong>${esc(clientName)}</strong>. It has the timeline, documents, meeting notes and files in one place.</p>${note ? `<p style="border-left:3px solid #e3e5e8;padding-left:12px;white-space:pre-line">${esc(note)}</p>` : ''}${button(url, 'Open the portal')}<p style="color:#626669;font-size:13px">This link works once and expires in 7 days. After that, sign in with your email at ${esc(origin)}/portal/.</p>`
-      : `<p>Here's your link to sign in to the project portal.</p>${button(url, 'Sign in')}<p style="color:#626669;font-size:13px">It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.</p>`, origin),
-  });
+  let m;
+  if (invite && client) {
+    const me = client.members.find((x) => x.email === email);
+    const phases = (client.phases || []).filter((x) => x.start).map((x) => ({ name: x.name, start: x.start, end: x.end || x.start, status: x.status }));
+    const starts = phases.map((x) => x.start).sort(), ends = phases.map((x) => x.end).sort();
+    const kick = (client.events || []).filter((e) => e.kind === 'meeting').sort((a, b) => a.date.localeCompare(b.date));
+    const kickoff = (kick.find((e) => /kick/i.test(e.title)) || kick[0])?.date;
+    const others = client.members.filter((x) => x.email !== email).slice(0, 3).map((x) => x.name || x.email);
+    m = inviteEmail({ name: me?.name || '', clientName: client.name, phases, start: starts[0], end: ends[ends.length - 1], kickoff, url, others, email, note });
+  } else m = signInEmail({ url, email });
+  await sendEmail({ to: email, from: brandFrom(), replyTo: replyTo(), subject: m.subject, html: m.html, text: m.text });
+}
+
+/** "2026-01-08" + "10:00" in a time zone, as a UTC ISO string. */
+function zonedISO(date, time, timeZone) {
+  const guess = new Date(`${date}T${time}:00Z`);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(guess).map((x) => [x.type, x.value]));
+  const asZone = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(guess.getTime() - (asZone - guess.getTime())).toISOString();
+}
+
+/**
+ * Andrew sends a branded email to the client's team:
+ *   kind "meeting":      { eventId } a new meeting with Join, Add to calendar and an .ics file
+ *   kind "presentation": { path } a presentation folder with its share image and open action items
+ */
+async function adminNotify(req) {
+  const b = await req.json().catch(() => ({}));
+  const c = await loadClient(b.id);
+  if (!c) return fail('Not found.', 404);
+  const emails = (Array.isArray(b.emails) && b.emails.length ? b.emails : c.members.map((m) => m.email)).map((e) => String(e).toLowerCase()).filter(isEmail);
+  if (!emails.length) return fail('Add someone to the team first.');
+  const origin = appOrigin(req), note = str(b.message, 1000), portalUrl = `${origin}/portal/`;
+  const people = emails.map((e) => c.members.find((m) => m.email === e) || { email: e, name: '' });
+  const tz = env('PORTAL_TIME_ZONE', 'America/Chicago');
+  let build;
+  if (b.kind === 'meeting') {
+    const e = (c.events || []).find((x) => x.id === b.eventId);
+    if (!e) return fail('That meeting is gone. Reload and try again.', 404);
+    if (!e.time) return fail('Add a time to the meeting first.');
+    const startISO = zonedISO(e.date, e.time, tz);
+    const mins = Math.min(Math.max(parseInt(b.minutes, 10) || 30, 15), 240);
+    const endISO = new Date(Date.parse(startISO) + mins * 60_000).toISOString();
+    const where = !e.link ? 'Details to follow' : /meet\.google/.test(e.link) ? 'Google Meet' : /zoom\./.test(e.link) ? 'Zoom' : 'Video call';
+    build = () => meetingEmail({ title: e.title, note, startISO, endISO, timeZone: tz, where, joinUrl: e.link || '', who: firstNames(people), portalUrl });
+  } else if (b.kind === 'presentation') {
+    const folder = String(b.path || '').split('/')[0];
+    const files = c.files || [];
+    if (!folder || !files.some((f) => f.path === `${folder}/index.html`)) return fail('That presentation is gone. Reload and try again.', 404);
+    const base = `${origin}/portal/f/${c.id}/${encodeURIComponent(folder)}/`;
+    const coverUrl = files.some((f) => f.path === `${folder}/_cover.png`) ? `${base}_cover.png` : '';
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+    const meeting = (c.events || []).find((x) => x.kind === 'meeting' && x.date === today);
+    const next = (c.actions || []).filter((a) => !a.done).sort((x, y) => (x.due || '9').localeCompare(y.due || '9')).slice(0, 3)
+      .map((a) => [a.due ? `By ${fmtDay(a.due)}` : a.owner === 'andrew' ? 'On my side' : 'On your side', a.text, '']);
+    const deckTitle = folder.replace(/[-_]+/g, ' ').replace(/^./, (x) => x.toUpperCase());
+    build = (person) => presentationEmail({ name: person.name || '', meetingTitle: meeting?.title || '', deckTitle, clientName: c.name, deckUrl: base, coverUrl, portalUrl, next, note });
+  } else return fail('Unknown email type.');
+  for (const person of people) {
+    const m = build(person);
+    await sendEmail({ to: person.email, from: brandFrom(), replyTo: replyTo(), subject: m.subject, html: m.html, text: m.text, attachments: m.attachments });
+  }
+  return json({ ok: true, sent: people.map((x) => x.email) });
 }
 
 async function verify(req) {
@@ -328,7 +390,7 @@ async function adminInvite(req) {
   if (!targets.length) return fail('Add someone to the team first.');
   const origin = appOrigin(req);
   const note = str(b.message, 1000);
-  for (const m of targets) { await emailLink(origin, m.email, true, c.name, note); m.invitedAt = new Date().toISOString(); }
+  for (const m of targets) { await emailLink(origin, m.email, true, c, note); m.invitedAt = new Date().toISOString(); }
   await saveClient(c);
   return json({ ok: true, invited: targets.map((m) => m.email), members: c.members });
 }
@@ -465,6 +527,7 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'admin/client') return await adminSave(req);
     if (req.method === 'POST' && route === 'admin/delete') return await adminDelete(req);
     if (req.method === 'POST' && route === 'admin/invite') return await adminInvite(req);
+    if (req.method === 'POST' && route === 'admin/notify') return await adminNotify(req);
     if (req.method === 'POST' && route === 'admin/upload') return await adminUpload(req, q);
     if (req.method === 'POST' && route === 'admin/delete-files') return await adminDeleteFiles(req);
     if (req.method === 'POST' && route === 'admin/file-cookie') return adminFileCookie();
