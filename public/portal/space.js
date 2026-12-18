@@ -242,8 +242,10 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       h('td', { class: 'num hide-m' }, f.size),
       h('td', { class: 'hide-m' }, f.at),
       h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, f.url ? ext(f.url, 'Open') : null,
-        editable && f.ic === 'monitor' && api?.upload ? h('button', { type: 'button', class: 'link-btn hide-m', title: 'Make the image that shows when you share this link',
-          onclick: () => coverFor([f.path]) }, f.cover ? 'Refresh preview' : 'Add preview') : null,
+        editable && f.ic === 'monitor' && api?.upload ? h('button', { type: 'button', class: `icon-x cover-btn${f.cover ? ' has' : ''}`,
+          title: f.cover ? 'Share image added. Click to make it again.' : 'Make a share image from the first slide',
+          'aria-label': f.cover ? `Remake share image for ${f.name}` : `Make share image for ${f.name}`,
+          onclick: (e) => coverFor([f.path], e.currentTarget) }, icon('image', 16)) : null,
         editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${f.name}`, onclick: () => removeFiles(f.path) }, icon('x', 16)) : null))) }));
     const all = [...docs, ...links, ...files];
     const n = { all: all.length, documents: docs.length, links: links.length, files: files.length };
@@ -347,7 +349,8 @@ export function projectSpace({ data, editable = false, title = null, status = nu
   }
   // Renders the deck's first slide in a hidden frame and saves it as <folder>/_cover.png. The file server
   // puts that image and the deck's title in the share preview, so a pasted link shows the slide.
-  async function coverFor(folders) {
+  async function coverFor(folders, btn) {
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true'); fill(btn, h('span', { class: 'spin', 'aria-hidden': 'true' })); }
     for (const folder of folders) {
       const index = d.files.find((f) => f.path === `${folder}/index.html`);
       if (!index) continue;
