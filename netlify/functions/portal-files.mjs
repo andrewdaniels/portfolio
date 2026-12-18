@@ -24,9 +24,11 @@ const deny = (status, msg, kind = 'missing') => {
 <link rel="icon" type="image/png" href="/sign/favicon-64.png"><script src="/sign/theme.js"></script>
 <link rel="stylesheet" href="/sign/esign.css"><link rel="stylesheet" href="/portal/portal.css">
 <style>
-.deny-mark{width:64px;height:64px;border-radius:50%;margin:4px auto 20px;display:grid;place-items:center;color:#fff;
-  background:radial-gradient(circle at 35% 30%,#ef5b50,var(--err) 70%);box-shadow:0 0 0 6px var(--err-tint),0 8px 32px color-mix(in srgb,var(--err) 55%,transparent)}
-.deny-mark svg{width:28px;height:28px}
+.deny{text-align:left}
+.deny-mark{width:56px;height:56px;border-radius:50%;margin:4px 0 20px;display:grid;place-items:center;color:var(--err);
+  border:1.5px solid var(--err);background:color-mix(in srgb,var(--err) 30%,transparent);box-shadow:0 4px 18px color-mix(in srgb,var(--err) 45%,transparent)}
+.deny h1{text-wrap:balance}.deny p{text-wrap:pretty}
+.deny-mark svg{width:24px;height:24px}
 .deny .muted{margin-bottom:10px}.deny .hint{font-size:13px;color:var(--faint);margin:0 0 22px}
 .deny .acts{display:grid;gap:10px}
 </style></head>
