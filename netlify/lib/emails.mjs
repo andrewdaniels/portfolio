@@ -5,7 +5,7 @@
 const C = {
   page: '#0b0f11', panel: '#101416', card: '#161c20', inset: '#1b2226', line: '#262f35', strong: '#3a454c',
   ink: '#f4f4f2', soft: '#9aa0a4', faint: '#6f767b', btn: '#eceef1', btnBorder: '#d5dae7', btnLabel: '#161b1e',
-  bar: '#232b30', barBorder: '#2e383e', barAccent: '#4a565e', cur: '#1f3550', curAccent: '#7fb2ff', done: '#17332d', doneAccent: '#3cbc9f',
+  bar: '#232b30', barBorder: '#2e383e', barAccent: '#4a565e', cur: '#1f3550', curAccent: '#7fb2ff', done: '#17332d', doneAccent: '#3cbc9f', red: '#c2271d',
 };
 const FONT = 'Figtree,Helvetica,Arial,sans-serif';
 const SITE = 'https://andrewdaniels.design';
@@ -172,10 +172,26 @@ export function meetingEmail({ title, agenda, note, startISO, endISO, timeZone =
   const t = (d) => d.toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
   const tz = s.toLocaleTimeString('en-US', { timeZone, timeZoneName: 'short' }).split(' ').pop();
   const cal = calendarLinks({ title, startISO, endISO, details: [agenda, joinUrl && `Join: ${joinUrl}`, portalUrl && `Portal: ${portalUrl}`].filter(Boolean).join('\n\n'), location: joinUrl || where });
-  const card = `${heading('New meeting', title)}
-    ${agenda ? p(esc(agenda), { mt: 16 }) : ''}
+  const mon = s.toLocaleDateString('en-US', { timeZone, month: 'short' }).toUpperCase();
+  const dnum = s.toLocaleDateString('en-US', { timeZone, day: 'numeric' });
+  const wk = s.toLocaleDateString('en-US', { timeZone, weekday: 'short' });
+  const tile = `<table role="presentation" cellpadding="0" cellspacing="0" width="56" style="width:56px;background:${C.panel};border:1px solid ${C.line};border-radius:10px"><tr><td align="center" style="padding:7px 0 8px">
+    <p style="margin:0;font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:.05em;color:${C.red}">${esc(mon)}</p>
+    <p style="margin:1px 0 0;font-family:${FONT};font-size:24px;line-height:28px;font-weight:700;color:${C.ink}">${esc(dnum)}</p></td></tr></table>`;
+  const linkLine = joinUrl
+    ? `<a href="${esc(joinUrl)}" style="color:${C.ink};text-decoration:underline;text-decoration-color:${C.strong}">${esc(joinUrl.replace(/^https?:\/\//, ''))}</a>`
+    : esc(where);
+  const event = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;background:${C.inset};border:1px solid ${C.line};border-radius:12px"><tr>
+    <td width="56" valign="top" style="padding:16px 0 16px 16px">${tile}</td>
+    <td valign="middle" style="padding:16px 16px 16px 14px">
+      ${p(esc(title), { size: 18, lh: 24, color: C.ink, weight: 700 })}
+      ${p(`${esc(wk)} · ${esc(t(s))}–${esc(t(e))} ${esc(tz)}${joinUrl ? ` · ${esc(where)}` : ''}`, { size: 13, lh: 20, mt: 2 })}
+      ${p(linkLine, { size: 13, lh: 20, mt: 2, color: C.ink, weight: 500 })}
+    </td></tr></table>`;
+  const card = `${eyebrow('New meeting')}<h1 style="margin:8px 0 0;font-family:${FONT};font-size:26px;line-height:32px;letter-spacing:-.01em;font-weight:700;color:${C.ink}">You're invited${who.length ? `, ${esc(who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0])}` : ''}</h1>
+    ${event}
+    ${agenda ? p(esc(agenda), { mt: 20 }) : ''}
     ${noteBlock(note)}
-    ${details([['When', day, `${t(s)}–${t(e)} ${tz}`], ['Where', where, joinUrl ? joinUrl.replace(/^https?:\/\//, '') : ''], ...(who.length ? [['Who', who.slice(0, 3).join(', '), 'and Andrew']] : [])])}
     ${actions(...[joinUrl && button(joinUrl, 'Join meeting'), button(cal.google, 'Add to calendar', joinUrl ? 'secondary' : 'primary')].filter(Boolean))}
     ${p(`Add to <a href="${esc(cal.google)}" style="color:${C.soft}">Google Calendar</a> · <a href="${esc(cal.outlook)}" style="color:${C.soft}">Outlook</a> · Apple Calendar (open the attached invite.ics)`, { size: 13, lh: 20, color: C.faint, mt: 20 })}`;
   const subject = `New meeting: ${title}, ${day}`;
