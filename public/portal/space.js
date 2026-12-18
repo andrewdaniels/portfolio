@@ -613,12 +613,16 @@ export function projectSpace({ data, editable = false, title = null, status = nu
 
   // Paste notes from any note-taker (Willow, Granola, Otter…): it writes the summary and finds the action items.
   function notesTool(e, titleIn, setSummary) {
-    const raw = h('textarea', { class: 'sd-field nt-raw', rows: '6', placeholder: 'Paste notes or a transcript from Willow or any note-taker.' });
+    // Text areas grow with their text, so the panel is the only thing that scrolls.
+    const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`; };
+    const raw = h('textarea', { class: 'nt-raw', rows: '6', placeholder: 'Paste notes or a transcript from Willow or any note-taker.' });
     raw.value = e.transcript || '';
-    raw.addEventListener('input', () => { e.transcript = raw.value; });
+    raw.addEventListener('input', () => { e.transcript = raw.value; grow(raw); });
+    requestAnimationFrame(() => grow(raw));
     const out = h('div', { class: 'nt-out' });
     const err = h('p', { class: 'nt-err', role: 'alert' });
-    const go = pbtn('Write summary and find action items', { style: 'primary', onclick: async () => {
+    const label = 'Write summary and find action items';
+    const go = pbtn(label, { style: 'primary', onclick: async () => {
       if (!raw.value.trim()) { raw.focus(); return; }
       err.textContent = ''; go.disabled = true; go.querySelector('span').textContent = 'Reading the notes\u2026';
       try {
@@ -626,16 +630,25 @@ export function projectSpace({ data, editable = false, title = null, status = nu
         if (r.summary && (!e.notes || e.notes === '<br>' || confirm('Replace the current summary with the new one?'))) setSummary(r.summary);
         showActions(r.actions || [], r.engine);
       } catch (x) { err.textContent = x.message; }
-      go.disabled = false; go.querySelector('span').textContent = 'Write summary and find action items';
+      go.disabled = false; go.querySelector('span').textContent = label;
     } });
+    // Found action items: a full-width list. The text wraps, Client/You and the date sit under it, the tick on the right.
     function showActions(list, engine) {
       if (!list.length) { fill(out, h('p', { class: 'muted small' }, 'No action items found. You can add them in the Action items tab.')); return; }
       const rows = list.map((a) => {
-        const on = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Add this one' });
-        const text = h('input', { type: 'text', class: 'sd-field', value: a.text, 'aria-label': 'Action item' });
-        const owner = h('select', { class: 'sd-field', 'aria-label': 'Owner' }, h('option', { value: 'client', selected: a.owner !== 'andrew' }, 'Client'), h('option', { value: 'andrew', selected: a.owner === 'andrew' }, 'You'));
-        const due = datePicker(a.due || '', { placeholder: 'Due' });
-        return { el: h('li', { class: 'nt-row' }, on, text, h('div', { class: 'nt-meta' }, owner, due.el)), get: () => on.checked && text.value.trim() ? { text: text.value.trim(), owner: owner.value, due: due.value } : null };
+        const on = h('input', { type: 'checkbox', checked: true, class: 'nt-tick', 'aria-label': 'Add this one' });
+        const text = h('textarea', { class: 'nt-text', rows: '1', 'aria-label': 'Action item' });
+        text.value = a.text;
+        text.addEventListener('input', () => grow(text));
+        let owner = a.owner === 'andrew' ? 'andrew' : 'client';
+        const seg = h('div', { class: 'seg nt-owner', role: 'radiogroup', 'aria-label': 'Owner' });
+        const drawSeg = () => fill(seg, [['client', 'Client'], ['andrew', 'You']].map(([k, v]) =>
+          h('button', { type: 'button', role: 'radio', 'aria-checked': String(owner === k), class: owner === k ? 'on' : '', onclick: () => { owner = k; drawSeg(); } }, v)));
+        drawSeg();
+        const due = datePicker(a.due || '', { placeholder: 'Due date' });
+        const el = h('li', { class: 'nt-row' }, h('div', { class: 'nt-main' }, text, h('div', { class: 'nt-meta' }, seg, due.el)), on);
+        requestAnimationFrame(() => grow(text));
+        return { el, get: () => on.checked && text.value.trim() ? { text: text.value.trim().replace(/\s*\n\s*/g, ' '), owner, due: due.value } : null };
       });
       const addBtn = pbtn(`Add ${plural(list.length, 'action item')}`, { style: 'neutral', lead: 'plus', onclick: () => {
         const picked = rows.map((r) => r.get()).filter(Boolean);
@@ -645,12 +658,14 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       } });
       const sync = () => { const n = rows.filter((r) => r.get()).length; addBtn.querySelector('span').textContent = `Add ${plural(n, 'action item')}`; addBtn.disabled = !n; };
       out.addEventListener('input', sync); out.addEventListener('change', sync);
-      fill(out, h('h3', {}, 'Action items found'), h('ul', { class: 'nt-list' }, rows.map((r) => r.el)), h('div', { class: 'nt-foot' }, addBtn,
-        engine === 'basic' ? h('span', { class: 'small muted' }, 'Picked out with the basic reader. Add an Anthropic key for smarter summaries.') : null));
+      fill(out, h('div', { class: 'nt-head' }, h('h3', {}, 'Action items found'), h('span', { class: 'small muted' }, 'Untick any you don\u2019t want')),
+        h('ul', { class: 'nt-list' }, rows.map((r) => r.el)),
+        h('div', { class: 'nt-foot' }, addBtn,
+          engine === 'basic' ? h('span', { class: 'small muted' }, 'Found with the basic reader. Add an Anthropic key for smarter summaries.') : null));
     }
-    return h('details', { class: 'nt', open: isPast(e) && !e.notes ? true : undefined },
-      h('summary', {}, icon('file', 16), h('span', {}, 'Paste meeting notes'), h('span', { class: 'small muted' }, 'Summary and action items in one step')),
-      h('div', { class: 'nt-body' }, raw, h('div', { class: 'nt-go' }, go), err, out));
+    return h('section', { class: 'nt' },
+      h('div', { class: 'nt-title' }, h('h3', {}, 'Paste meeting notes'), h('span', { class: 'small muted' }, 'Summary and action items in one step')),
+      raw, h('div', { class: 'nt-go' }, go), err, out);
   }
 
   function eventPanel(e, isNew) {
