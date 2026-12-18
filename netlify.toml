@@ -36,6 +36,26 @@
   status = 301
   force = true
 
+# The client portal lives on the platform host. Its pages load scripts from /sign/, which only
+# work on that host, so the portfolio domain forwards there instead of showing a blank page.
+[[redirects]]
+  from = "https://andrewdaniels.design/portal"
+  to = "https://platform.andrewdaniels.design/portal/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://andrewdaniels.design/portal/*"
+  to = "https://platform.andrewdaniels.design/portal/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.andrewdaniels.design/portal/*"
+  to = "https://platform.andrewdaniels.design/portal/:splat"
+  status = 301
+  force = true
+
 # Client decks live on the platform host. The same path on the portfolio domain forwards there.
 [[redirects]]
   from = "https://andrewdaniels.design/lithary-nav/*"
