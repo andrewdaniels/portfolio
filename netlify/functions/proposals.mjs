@@ -482,7 +482,7 @@ async function inquiry(req, context) {
     const end = phases.length ? phases[phases.length - 1].end : null;
     const m = inquiryEmail({ name, company, message, packageName: pkg.name, scopeLabel: scope.label, price, length: pkg.length, start: isoDay(start), end: end ? isoDay(end) : '' });
     await sendEmail({
-      to: `${name} <${email}>`, from: env('PORTAL_FROM_EMAIL', 'Andrew Daniels <hello@mail.andrewdaniels.design>'), replyTo: `${p.sender.name} <${p.sender.email}>`,
+      to: `${name} <${email}>`, from: env('PORTAL_FROM_EMAIL', 'Andrew Daniels <hello@mail.andrewdaniels.design>'), replyTo: env('PORTAL_REPLY_TO', 'Andrew Daniels <hello@andrewdaniels.design>'),
       subject: m.subject, html: m.html, text: m.text,
     });
   } catch (e) { console.error('Inquiry receipt failed:', e); }
