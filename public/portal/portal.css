@@ -88,6 +88,11 @@ body.wide .top { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px
 .g-day.wk { top: 21px; font-size: 15px; font-weight: 700; line-height: 20px; color: var(--ink); }
 .g-day.now, .g-day.hover { color: var(--ink); font-weight: 700; }
 .g-head.dense .g-day:not(.wk):not(.now):not(.hover) { visibility: hidden; }
+.g-day.lab { display: flex; align-items: baseline; justify-content: center; gap: 3px; white-space: nowrap; }
+.g-day.run { justify-content: flex-start; padding-left: 6px; }
+.g-dl { font-size: 10px; font-weight: 500; color: var(--faint); letter-spacing: .01em; }
+.g-day.wk .g-dl { font-size: 11px; }
+.g-day.cov { visibility: hidden; }
 .g-grid { position: absolute; top: 46px; bottom: 0; left: 0; pointer-events: none;
   background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to right, var(--g-day) 1px, transparent 1px); background-repeat: repeat-x; }
 .g-hover { position: absolute; top: 46px; bottom: 0; background: var(--g-hover); pointer-events: none; }
