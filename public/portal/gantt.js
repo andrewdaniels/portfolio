@@ -40,7 +40,7 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
   const empty = h('p', { class: 'g-empty muted' });
   el.append(scroller, empty);
 
-  const WD = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
   let from, days, colW;
   function range() {
     const t = today();
@@ -64,19 +64,14 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
     // Header: the month where it starts, then a number for every day. Mondays are larger.
     // When columns are too narrow for every number, only Mondays and today keep theirs.
     const head = h('div', { class: `g-head${colW < 20 ? ' dense' : ''}`, style: `width:${width}px` });
-    const dayEls = [], wide = colW >= 40, cover = Math.ceil(44 / colW) - 1;
+    const dayEls = [];
     for (let i = 0; i < days; i++) {
       const d = add(from, i), dt = new Date(parse(d)), left = PAD + i * colW;
       if (i === 0 || dt.getUTCDate() === 1) head.append(h('span', { class: 'g-month', style: `left:${left}px` }, fmt(d, { month: 'short' })));
-      const mon = dt.getUTCDay() === 1, dl = h('span', { class: 'g-dl' }, WD[dt.getUTCDay()]);
-      // Wide columns: every day reads "Tu 22". Narrow ones: only the week start does, and it runs into the next columns.
-      const lab = wide || mon;
-      const num = h('span', { class: `g-day${mon ? ' wk' : ''}${lab ? ' lab' : ''}${!wide && mon ? ' run' : ''}${d === t ? ' now' : ''}`, style: `left:${left}px;${!wide && mon ? '' : `width:${colW}px`}` },
-        lab ? dl : null, String(dt.getUTCDate()));
+      const num = h('span', { class: `g-day${dt.getUTCDay() === 1 ? ' wk' : ''}${d === t ? ' now' : ''}`, style: `left:${left}px;width:${colW}px` },
+        h('span', { class: 'g-dn' }, String(dt.getUTCDate())), h('span', { class: 'g-dl' }, WD[dt.getUTCDay()]));
       dayEls.push(num); head.append(num);
     }
-    // A week-start label that runs on hides the day numbers it covers.
-    if (!wide) dayEls.forEach((el, i) => { if (el.classList.contains('run')) for (let k = 1; k <= cover; k++) dayEls[i + k]?.classList.add('cov'); });
     const firstMon = (8 - new Date(parse(from)).getUTCDay()) % 7;
     const grid = h('div', { class: 'g-grid', style: `width:${width}px;background-size:${colW * 7}px 100%, ${colW}px 100%;background-position:${PAD + firstMon * colW}px 0, ${PAD}px 0` });
     // Hovering a day tints its column and names it in a tooltip under the header.

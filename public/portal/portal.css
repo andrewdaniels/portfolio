@@ -82,21 +82,19 @@ body.wide .top { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px
 .gantt { position: relative; }
 .g-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .g-canvas { position: relative; min-height: 120px; }
-.g-head { position: relative; height: 46px; border-bottom: 1px solid var(--line); }
+.g-head { position: relative; height: 58px; border-bottom: 1px solid var(--line); }
 .g-month { position: absolute; top: 4px; padding-left: 6px; font-size: 11px; font-weight: 600; color: var(--soft); white-space: nowrap; line-height: 14px; }
-.g-day { position: absolute; top: 24px; text-align: center; font-size: 11px; font-weight: 500; line-height: 16px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.g-day.wk { top: 21px; font-size: 15px; font-weight: 700; line-height: 20px; color: var(--ink); }
+.g-day { position: absolute; bottom: 5px; text-align: center; font-size: 11px; font-weight: 500; line-height: 16px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.g-day.wk { font-size: 15px; font-weight: 700; line-height: 20px; color: var(--ink); }
 .g-day.now, .g-day.hover { color: var(--ink); font-weight: 700; }
 .g-head.dense .g-day:not(.wk):not(.now):not(.hover) { visibility: hidden; }
-.g-day.lab { display: flex; align-items: baseline; justify-content: center; gap: 3px; white-space: nowrap; }
-.g-day.run { justify-content: flex-start; padding-left: 6px; }
-.g-dl { font-size: 10px; font-weight: 500; color: var(--faint); letter-spacing: .01em; }
-.g-day.wk .g-dl { font-size: 11px; }
-.g-day.cov { visibility: hidden; }
-.g-grid { position: absolute; top: 46px; bottom: 0; left: 0; pointer-events: none;
+.g-day { display: grid; justify-items: center; }
+.g-dl { font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: .04em; color: var(--faint); }
+.g-day.wk .g-dl, .g-day.now .g-dl, .g-day.hover .g-dl { color: var(--soft); }
+.g-grid { position: absolute; top: 58px; bottom: 0; left: 0; pointer-events: none;
   background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to right, var(--g-day) 1px, transparent 1px); background-repeat: repeat-x; }
-.g-hover { position: absolute; top: 46px; bottom: 0; background: var(--g-hover); pointer-events: none; }
-.g-tip { position: absolute; top: 54px; transform: translateX(-50%); z-index: 4; display: grid; gap: 1px; padding: 8px 12px; border-radius: 8px;
+.g-hover { position: absolute; top: 58px; bottom: 0; background: var(--g-hover); pointer-events: none; }
+.g-tip { position: absolute; top: 66px; transform: translateX(-50%); z-index: 4; display: grid; gap: 1px; padding: 8px 12px; border-radius: 8px;
   background: var(--ink); color: var(--on-ink); white-space: nowrap; pointer-events: none; box-shadow: 0 6px 16px -4px rgba(0,0,0,.2); }
 .g-tip::before { content: ''; position: absolute; top: -5px; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom-color: var(--ink); }
 .g-tip-day { font-size: 11px; font-weight: 500; color: var(--g-tip-sub); }
@@ -128,8 +126,8 @@ body.wide .top { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px
 .g-add { cursor: copy; height: 30px; }
 .g-ghost { position: absolute; top: 2px; height: 26px; border-radius: 7px; border: 1px dashed var(--pl-strong); opacity: 0; transition: opacity .15s; pointer-events: none; }
 .g-add:hover .g-ghost { opacity: 1; }
-.g-today { position: absolute; top: 46px; bottom: 0; width: 0; border-left: 2px solid var(--ink); margin-left: -1px; pointer-events: none; z-index: 3; }
-.g-today span { position: absolute; top: -46px; left: -22px; width: 44px; text-align: center; font-size: 11px; font-weight: 700; background: var(--ink); color: var(--on-ink); border-radius: 4px; padding: 1px 0; }
+.g-today { position: absolute; top: 58px; bottom: 0; width: 0; border-left: 2px solid var(--ink); margin-left: -1px; pointer-events: none; z-index: 3; }
+.g-today span { position: absolute; top: -58px; left: -22px; width: 44px; text-align: center; font-size: 11px; font-weight: 700; background: var(--ink); color: var(--on-ink); border-radius: 4px; padding: 1px 0; }
 .g-empty { margin: 8px var(--wrap-pad, 20px) 16px; }
 
 /* ---------- Work card + sidebar ---------- */
