@@ -92,7 +92,7 @@ export function gantt({ phases = [], events = () => [], editable = false, onChan
       hover.hidden = tip.hidden = false;
       hover.style.left = `${cx}px`;
       tip.style.left = `${cx + colW / 2}px`;
-      tipDay.textContent = fmt(d, { weekday: 'long' });
+      tipDay.textContent = fmt(d, { weekday: 'short' });
       tipDate.textContent = fmt(d, { month: 'long', day: 'numeric' });
     };
     const rows = h('div', { class: 'g-rows', style: `width:${width}px` });
@@ -107,7 +107,7 @@ export function gantt({ phases = [], events = () => [], editable = false, onChan
         lanes[lane] = left + width + 6;
         const dt = new Date(parse(e.date));
         const chip = h('button', { type: 'button', class: `g-ev${e.date < t ? ' past' : ''}`, style: `left:${left}px;top:${lane * 42}px`,
-          title: `${e.title}: ${fmt(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}` },
+          'aria-label': `${e.title}, ${fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' })}` },
           h('span', { class: 'g-ev-date' }, h('span', {}, fmt(e.date, { month: 'short' })), h('strong', {}, String(dt.getUTCDate()))),
           h('span', { class: 'g-ev-title' }, e.title || 'Untitled'));
         chip.onclick = () => onOpenEvent(e);
