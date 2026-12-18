@@ -1,6 +1,8 @@
 // Project timeline (Gantt) shared by the dashboard's client page (editable) and the client portal (read only).
 //
-//   gantt({ phases, editable, onChange(phases), onOpen(phase) }) -> { el, update(phases) }
+//   gantt({ phases, events(), editable, onChange(phases), onOpen(phase), onOpenEvent(event) }) -> { el, update(phases) }
+//
+// Meetings and updates sit in a row above the phases: a small date tile and the title, its left edge on the day.
 //
 // Editable: drag a bar to move it, drag its ends to change its length, click a bar to open it, and click an
 // empty day in the bottom row to draw a new phase there.
@@ -32,7 +34,7 @@ function calIcon() {
 }
 const newId = () => Math.random().toString(16).slice(2, 11).padEnd(9, '0') + Date.now().toString(16).slice(-9);
 
-export function gantt({ phases = [], editable = false, onChange = () => {}, onOpen = () => {} }) {
+export function gantt({ phases = [], events = () => [], editable = false, onChange = () => {}, onOpen = () => {}, onOpenEvent = () => {} }) {
   // Phase bars: tinted by state (upcoming, current, completed, overdue), with handles at both ends.
   let list = phases; // the caller's array: edits here and in the phase panel stay in step
   const el = h('div', { class: `gantt${editable ? ' editable' : ''}` });
@@ -44,11 +46,12 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
   let from, days, colW;
   function range() {
     const t = today();
-    const starts = list.map((p) => p.start), ends = list.map((p) => p.end);
+    const evDays = events().map((e) => e.date).filter(Boolean);
+    const starts = [...list.map((p) => p.start), ...evDays], ends = [...list.map((p) => p.end), ...evDays];
     const lo = starts.length ? starts.reduce((a, b) => (a < b ? a : b)) : t;
     const hi = ends.length ? ends.reduce((a, b) => (a > b ? a : b)) : add(t, 28);
     // Start on the Monday before the first phase, leave room after the last one.
-    let s = add(lo < t && !list.length ? t : lo, -3);
+    let s = add(lo < t && !starts.length ? t : lo, -3);
     while (new Date(parse(s)).getUTCDay() !== 1) s = add(s, -1);
     from = s;
     days = Math.max(28, Math.round((parse(hi) - parse(from)) / DAY) + 10);
@@ -93,6 +96,25 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
       tipDate.textContent = fmt(d, { month: 'long', day: 'numeric' });
     };
     const rows = h('div', { class: 'g-rows', style: `width:${width}px` });
+    // Meetings row: chips laid out in lanes so close dates don't overlap.
+    const evs = events().filter((e) => e.date).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    if (evs.length) {
+      const lanes = [];
+      const chips = evs.map((e) => {
+        const left = x(e.date), width = Math.min(168, 52 + (e.title || 'Untitled').length * 6.6);
+        let lane = lanes.findIndex((end) => end <= left);
+        if (lane < 0) { lane = lanes.length; lanes.push(0); }
+        lanes[lane] = left + width + 6;
+        const dt = new Date(parse(e.date));
+        const chip = h('button', { type: 'button', class: `g-ev${e.date < t ? ' past' : ''}`, style: `left:${left}px;top:${lane * 42}px`,
+          title: `${e.title}: ${fmt(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}` },
+          h('span', { class: 'g-ev-date' }, h('span', {}, fmt(e.date, { month: 'short' })), h('strong', {}, String(dt.getUTCDate()))),
+          h('span', { class: 'g-ev-title' }, e.title || 'Untitled'));
+        chip.onclick = () => onOpenEvent(e);
+        return chip;
+      });
+      rows.append(h('div', { class: 'g-row g-evs', style: `height:${lanes.length * 42}px` }, chips));
+    }
     const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     for (const p of sorted) {
       const w = Math.max(colW, x(add(p.end, 1)) - x(p.start));
@@ -133,7 +155,7 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
     // On narrow screens the chart scrolls sideways: start with today in view.
     if (now && !el._scrolled) { el._scrolled = true; requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, x(t) - scroller.clientWidth / 3); }); }
     empty.textContent = list.length ? '' : editable ? 'No phases yet. Click a day in the timeline to add one, or import them from a proposal.' : 'The timeline will appear here once the project is scheduled.';
-    empty.hidden = !!list.length;
+    empty.hidden = !!list.length || !!events().length;
   }
 
   // Move (body) or resize (ends), snapped to days. A press without movement opens the phase.

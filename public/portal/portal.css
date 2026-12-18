@@ -414,3 +414,42 @@ html[data-theme='dark'] .dropzone:hover, html[data-theme='dark'] .dropzone.over 
 .dz-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 .dz-close { position: absolute; top: 8px; right: 8px; }
 @media (max-width: 760px) { .dropzone { margin: 12px 16px; padding: 20px 14px; } }
+
+/* Meetings on the timeline: a date tile and the title, left edge on the day. */
+.g-evs { margin-bottom: 6px; }
+.g-ev { position: absolute; display: flex; align-items: center; gap: 8px; max-width: 168px; height: 36px; padding: 3px 10px 3px 3px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--g-surface, var(--bg)); color: var(--ink); font: inherit; text-align: left; cursor: pointer; z-index: 1;
+  box-shadow: 0 0 0 4px var(--g-surface, var(--bg)); }
+.g-ev:hover { border-color: var(--line-strong); box-shadow: 0 0 0 4px var(--g-surface, var(--bg)), 0 2px 10px -4px var(--shadow-2); }
+.g-ev:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.g-ev-date { flex: none; width: 28px; height: 28px; border-radius: 6px; background: var(--pl-muted); display: grid; place-content: center; text-align: center; line-height: 1; }
+.g-ev-date span { font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--err); }
+.g-ev-date strong { font-size: 13px; }
+.g-ev-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-ev.past { color: var(--soft); }
+.g-ev.past .g-ev-date span { color: var(--soft); }
+
+/* Paste meeting notes -> summary and action items */
+.nt { border: 1px solid var(--line); border-radius: 12px; background: var(--pl-subtle); }
+.nt > summary { display: flex; align-items: center; gap: 8px; padding: 12px 14px; cursor: pointer; list-style: none; font-weight: 600; font-size: 14px; }
+.nt > summary::-webkit-details-marker { display: none; }
+.nt > summary .small { margin-left: auto; font-weight: 400; }
+.nt-body { display: grid; gap: 10px; padding: 0 14px 14px; }
+.nt-raw { width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.5; }
+.nt-go .pb { width: 100%; justify-content: center; }
+.nt-err { margin: 0; color: var(--err); font-size: 13px; }
+.nt-err:empty { display: none; }
+.nt-out h3 { margin: 6px 0 8px; }
+.nt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.nt-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.nt-row .sd-field { margin: 0; min-width: 0; font-size: 14px; padding: 8px 10px; }
+.nt-meta { grid-column: 2; display: flex; gap: 8px; align-items: center; }
+.nt-meta select { width: auto; flex: none; }
+.nt-meta > :last-child { flex: none; }
+.nt-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.nt-ok { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ok, #1f8a4c); font-size: 13px; font-weight: 600; }
+.nt-acts li { align-items: flex-start; }
+.nt-acts li.done .sp-main > span:first-child { text-decoration: line-through; color: var(--soft); }
+@media (max-width: 760px) {
+  .nt > summary .small { display: none; }
+}

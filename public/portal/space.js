@@ -92,7 +92,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
   const input = (attrs) => h('input', { class: 'ir-input', type: 'text', ...attrs });
 
   // ---------- timeline ----------
-  const g = gantt({ phases: d.phases, editable, onChange: (list) => { d.phases = list; phaseList(); changed(); }, onOpen: (p) => phasePanel(p) });
+  const g = gantt({ phases: d.phases, events: () => d.events, onOpenEvent: (e) => eventPanel(e), editable, onChange: (list) => { d.phases = list; phaseList(); changed(); }, onOpen: (p) => phasePanel(p) });
   const timeline = h('section', { class: 'sp-timeline' }, h('div', { class: 'sp-sec-head' }, h('h2', {}, 'Timeline')), g.el);
 
   // ---------- phases ----------
@@ -161,7 +161,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       };
       return h('tr', { class: `act${a.done ? ' done' : ''}` },
         h('td', { class: 'tick' }, box),
-        h('td', { class: 'strong act-text' }, h('span', { class: 'cell-main' }, a.text), h('span', { class: 'cell-sub' }, [who(a.owner), a.due ? `Due ${fmtDay(a.due)}` : ''].filter(Boolean).join(' · '))),
+        h('td', { class: 'strong act-text' }, h('span', { class: 'cell-main' }, a.text), h('span', { class: 'cell-sub' }, [who(a.owner), a.due ? `Due ${fmtDay(a.due)}` : '', a.eventId ? d.events.find((x) => x.id === a.eventId)?.title : ''].filter(Boolean).join(' · '))),
         h('td', { class: 'hide-m' }, who(a.owner)),
         h('td', { class: 'hide-m' }, a.due ? fmtDay(a.due) : '\u2014'),
         editable ? h('td', { class: 'acts' }, h('span', { class: 'sp-acts' },
@@ -396,29 +396,32 @@ export function projectSpace({ data, editable = false, title = null, status = nu
   const eventsBody = h('div', { class: 'ev-body' });
   function eventList() {
     const t = today();
-    const upcoming = d.events.filter((e) => e.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const past = d.events.filter((e) => e.date < t).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    const upcoming = d.events.filter((e) => !isPast(e)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const past = d.events.filter(isPast).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const tile = (e) => h('div', { class: 'ev-date' }, h('span', {}, fmtDay(e.date, { month: 'short' })), h('strong', {}, fmtDay(e.date, { day: 'numeric' })));
     const kind = (e) => e.kind === 'meeting' ? 'Meeting' : e.kind === 'milestone' ? 'Milestone' : 'Update';
     const open = (e) => ({ tabindex: '0', role: 'button', onclick: () => eventPanel(e), onkeydown: (k) => k.key === 'Enter' && eventPanel(e) });
-    const next = upcoming[0];
+    // The card shows the next meeting, or once it has passed, the latest one with a Review button.
+    const next = upcoming[0] || past[0];
+    const done = next && isPast(next);
     const inDays = next ? dayCount(t, next.date) - 1 : 0;
     const nextCard = next ? h('div', { class: 'ev-next' },
       h('div', { class: 'ev-next-top clickable', ...open(next) }, tile(next),
         h('div', { class: 'sp-main' },
-          h('span', { class: 'ev-tag' }, `Next \u00b7 ${inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`}`),
+          h('span', { class: 'ev-tag' }, done ? `Last meeting \u00b7 ${inDays === 0 ? 'today' : inDays === -1 ? 'yesterday' : fmtDay(next.date)}` : `Next \u00b7 ${inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`}`),
           h('strong', {}, next.title || 'Untitled'),
           h('span', { class: 'small' }, [fmtDay(next.date, { weekday: 'short' }), next.time && to12(next.time), next.link && /meet\.google/.test(next.link) ? 'Google Meet' : next.link ? 'Video call' : kind(next)].filter(Boolean).join(' \u00b7 ')))),
-      next.link ? pbtn('Join meeting', { style: 'primary', size: '', href: next.link, cls: 'ev-join' }) : null) : null;
-    if (nextCard) nextCard.querySelector('.ev-join')?.setAttribute('target', '_blank');
-    const rest = [...upcoming.slice(1), ...past];
+      done ? pbtn('Review meeting', { style: editable || next.notes ? 'primary' : 'neutral', size: '', cls: 'ev-join', onclick: () => eventPanel(next) })
+        : next.link ? pbtn('Join meeting', { style: 'primary', size: '', href: next.link, cls: 'ev-join' }) : null) : null;
+    if (nextCard && !done) nextCard.querySelector('.ev-join')?.setAttribute('target', '_blank');
+    const rest = [...upcoming, ...past].filter((e) => e !== next);
     fill(eventsBody, 
       d.events.length ? null : h('p', { class: 'muted' }, editable ? 'Add meetings, updates and milestones. Notes are shared with the client.' : 'Meetings and updates will show up here.'),
       nextCard,
       rest.length ? h('ul', { class: 'sp-list ev-list' }, rest.map((e) => h('li', { class: 'ev clickable', ...open(e) }, tile(e),
-        h('div', { class: 'sp-main' }, h('strong', {}, e.title || 'Untitled'), h('span', { class: 'small' }, [kind(e), e.time && to12(e.time), e.notes ? 'Notes added' : ''].filter(Boolean).join(' \u00b7 '))),
+        h('div', { class: 'sp-main' }, h('strong', {}, e.title || 'Untitled'), h('span', { class: 'small' }, [kind(e), e.time && to12(e.time), e.notes ? (isPast(e) ? 'Summary' : 'Notes added') : ''].filter(Boolean).join(' \u00b7 '))),
         e.notes ? h('span', { class: 'ev-notes', title: 'Has notes' }, icon('file', 16)) : null))) : null);
-    drawTabs();
+    drawTabs(); g.update();
   }
   const addEvent = () => eventPanel({ id: uid(), date: today(), time: '', kind: 'meeting', title: '', link: '', notes: '' }, true);
   const eventsSection = h('section', { class: 'sp-section' },
@@ -608,24 +611,73 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     setTimeout(() => { if (p.name === 'New phase') name.select(); }, 30);
   }
 
+  // Paste notes from any note-taker (Willow, Granola, Otter…): it writes the summary and finds the action items.
+  function notesTool(e, titleIn, setSummary) {
+    const raw = h('textarea', { class: 'sd-field nt-raw', rows: '6', placeholder: 'Paste notes or a transcript from Willow or any note-taker.' });
+    raw.value = e.transcript || '';
+    raw.addEventListener('input', () => { e.transcript = raw.value; });
+    const out = h('div', { class: 'nt-out' });
+    const err = h('p', { class: 'nt-err', role: 'alert' });
+    const go = pbtn('Write summary and find action items', { style: 'primary', onclick: async () => {
+      if (!raw.value.trim()) { raw.focus(); return; }
+      err.textContent = ''; go.disabled = true; go.querySelector('span').textContent = 'Reading the notes\u2026';
+      try {
+        const r = await api.digest({ text: raw.value, date: e.date, title: titleIn.value.trim() });
+        if (r.summary && (!e.notes || e.notes === '<br>' || confirm('Replace the current summary with the new one?'))) setSummary(r.summary);
+        showActions(r.actions || [], r.engine);
+      } catch (x) { err.textContent = x.message; }
+      go.disabled = false; go.querySelector('span').textContent = 'Write summary and find action items';
+    } });
+    function showActions(list, engine) {
+      if (!list.length) { fill(out, h('p', { class: 'muted small' }, 'No action items found. You can add them in the Action items tab.')); return; }
+      const rows = list.map((a) => {
+        const on = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Add this one' });
+        const text = h('input', { type: 'text', class: 'sd-field', value: a.text, 'aria-label': 'Action item' });
+        const owner = h('select', { class: 'sd-field', 'aria-label': 'Owner' }, h('option', { value: 'client', selected: a.owner !== 'andrew' }, 'Client'), h('option', { value: 'andrew', selected: a.owner === 'andrew' }, 'You'));
+        const due = datePicker(a.due || '', { placeholder: 'Due' });
+        return { el: h('li', { class: 'nt-row' }, on, text, h('div', { class: 'nt-meta' }, owner, due.el)), get: () => on.checked && text.value.trim() ? { text: text.value.trim(), owner: owner.value, due: due.value } : null };
+      });
+      const addBtn = pbtn(`Add ${plural(list.length, 'action item')}`, { style: 'neutral', lead: 'plus', onclick: () => {
+        const picked = rows.map((r) => r.get()).filter(Boolean);
+        for (const a of picked) d.actions.push({ id: uid(), done: false, doneAt: '', eventId: e.id, ...a });
+        changed(); actionList();
+        fill(out, h('p', { class: 'nt-ok' }, icon('check', 16), `Added ${plural(picked.length, 'action item')}.`));
+      } });
+      const sync = () => { const n = rows.filter((r) => r.get()).length; addBtn.querySelector('span').textContent = `Add ${plural(n, 'action item')}`; addBtn.disabled = !n; };
+      out.addEventListener('input', sync); out.addEventListener('change', sync);
+      fill(out, h('h3', {}, 'Action items found'), h('ul', { class: 'nt-list' }, rows.map((r) => r.el)), h('div', { class: 'nt-foot' }, addBtn,
+        engine === 'basic' ? h('span', { class: 'small muted' }, 'Picked out with the basic reader. Add an Anthropic key for smarter summaries.') : null));
+    }
+    return h('details', { class: 'nt', open: isPast(e) && !e.notes ? true : undefined },
+      h('summary', {}, icon('file', 16), h('span', {}, 'Paste meeting notes'), h('span', { class: 'small muted' }, 'Summary and action items in one step')),
+      h('div', { class: 'nt-body' }, raw, h('div', { class: 'nt-go' }, go), err, out));
+  }
+
   function eventPanel(e, isNew) {
     if (!editable) {
+      const past = isPast(e), acts = d.actions.filter((a) => a.eventId === e.id);
       return sheet(e.title, h('div', { class: 'sp-stack' },
         h('div', { class: 'sp-meta' }, h('span', {}, longDate(e.date) + (e.time ? ` · ${to12(e.time)}` : ''))),
-        e.link ? h('p', {}, ext(e.link, e.date >= today() ? 'Join the meeting' : 'Meeting link')) : null,
-        e.notes ? richView(e.notes) : h('p', { class: 'muted' }, e.date >= today() ? 'Notes will be added after the meeting.' : 'No notes for this one.')));
+        e.link && !past ? h('p', {}, ext(e.link, 'Join the meeting')) : null,
+        past && e.notes ? h('h3', {}, 'Summary') : null,
+        e.notes ? richView(e.notes) : h('p', { class: 'muted' }, past ? 'The summary will show up here soon.' : 'Notes will be added after the meeting.'),
+        acts.length ? h('div', {}, h('h3', {}, 'Action items from this meeting'), h('ul', { class: 'sp-list nt-acts' }, acts.map((a) =>
+          h('li', { class: a.done ? 'done' : '' }, icon(a.done ? 'check' : 'chevron', 16), h('div', { class: 'sp-main' }, h('span', {}, a.text),
+            h('span', { class: 'small' }, [a.owner === 'andrew' ? 'Andrew' : 'Your team', a.due ? `Due ${fmtDay(a.due)}` : '', a.done ? 'Done' : ''].filter(Boolean).join(' \u00b7 '))))))) : null));
     }
     const titleIn = h('input', { type: 'text', value: e.title, placeholder: 'Kickoff call, design review…', class: 'sp-title-input', 'aria-label': 'Title' });
     const date = datePicker(e.date, { placeholder: 'Date' }), time = timePicker(e.time, { placeholder: 'Time' });
     const kind = h('select', {}, [['meeting', 'Meeting'], ['update', 'Update'], ['milestone', 'Milestone']].map(([k, v]) => h('option', { value: k, selected: e.kind === k }, v)));
     const link = h('input', { type: 'url', value: e.link, placeholder: 'Google Meet or other video link' });
     const notes = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
+    const recap = api?.digest ? notesTool(e, titleIn, (html) => { notes.querySelector('.rt-area').innerHTML = html; e.notes = html; }) : null;
     let removed = false, emailAfterClose = false;
     const dlg = sheet(isNew ? 'New meeting or update' : 'Meeting or update', h('div', { class: 'sp-stack' },
       titleIn,
       h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Date', date.el), h('div', { class: 'f' }, 'Time', time.el), h('label', { class: 'f' }, 'Type', kind)),
       h('label', { class: 'f' }, 'Video link', link),
-      h('div', {}, h('h3', {}, 'Notes'), notes)),
+      recap,
+      h('div', {}, h('h3', {}, isPast(e) ? 'Summary' : 'Notes'), notes)),
       [isNew ? null : h('button', { type: 'button', class: 'link-btn danger', onclick: () => { removed = true; d.events = d.events.filter((x) => x !== e); dlg.close(); } }, 'Delete'),
        h('span', { class: 'spacer' }),
        api?.notify ? pbtn('Email the team', { style: 'neutral', lead: 'mail', onclick: () => {
@@ -640,6 +692,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
         if (e.link && !/^https?:\/\//i.test(e.link)) e.link = `https://${e.link}`;
         if (isNew && e.title) d.events.push(e);
       }
+      actionList();
       eventList(); drawMeta(); changed();
       if (emailAfterClose && !removed && e.title) emailTeam({ kind: 'meeting', eventId: e.id, title: e.title, eyebrow: 'Email the meeting',
         hint: 'They get the time, a Join button and links to add it to Google, Outlook or Apple Calendar.' });
@@ -718,4 +771,12 @@ export function projectSpace({ data, editable = false, title = null, status = nu
   return { el };
 }
 
+/** A meeting counts as passed an hour after it starts (or the day after, when it has no time). */
+const isPast = (e) => {
+  const t = today();
+  if (e.date !== t) return e.date < t;
+  if (!e.time) return false;
+  const [hh, mm] = e.time.split(':').map(Number), n = new Date();
+  return n.getHours() * 60 + n.getMinutes() >= hh * 60 + mm + 60;
+};
 const to12 = (t) => { const [hh, mm] = t.split(':').map(Number); return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`; };
