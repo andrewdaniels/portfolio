@@ -611,61 +611,94 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     setTimeout(() => { if (p.name === 'New phase') name.select(); }, 30);
   }
 
-  // Paste notes from any note-taker (Willow, Granola, Otter…): it writes the summary and finds the action items.
-  function notesTool(e, titleIn, setSummary) {
-    // Text areas grow with their text, so the panel is the only thing that scrolls.
+  // Meeting notes, two tabs: paste notes from any note-taker (Willow, Granola, Otter…) on the left; the summary and
+  // the action items it found on the right. Pasting reads the notes right away, and the panel's one Save button
+  // keeps the summary and adds the ticked action items.
+  function notesTool(e, titleIn, onPending) {
     const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`; };
-    const raw = h('textarea', { class: 'nt-raw', rows: '6', placeholder: 'Paste notes or a transcript from Willow or any note-taker.' });
+    let tab = e.notes || !isPast(e) ? 'summary' : 'paste', rows = [], busy = false, lastRead = '';
+    const seg = h('div', { class: 'seg nt-tabs', role: 'tablist' });
+    const drawTabsBar = () => fill(seg, [['paste', 'Paste notes'], ['summary', 'Summary']].map(([k, v]) =>
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), class: tab === k ? 'on' : '', onclick: () => show(k) }, v,
+        k === 'summary' && rows.length ? h('span', { class: 'ct' }, String(rows.filter((r) => r.get()).length)) : null)));
+
+    // Paste tab
+    const raw = h('textarea', { class: 'nt-raw', rows: '8', placeholder: 'Paste notes or a transcript from Willow or any note-taker. The summary and action items are written for you.' });
     raw.value = e.transcript || '';
-    raw.addEventListener('input', () => { e.transcript = raw.value; grow(raw); });
-    requestAnimationFrame(() => grow(raw));
-    const out = h('div', { class: 'nt-out' });
-    const err = h('p', { class: 'nt-err', role: 'alert' });
-    const label = 'Write summary and find action items';
-    const go = pbtn(label, { style: 'primary', onclick: async () => {
-      if (!raw.value.trim()) { raw.focus(); return; }
-      err.textContent = ''; go.disabled = true; go.querySelector('span').textContent = 'Reading the notes\u2026';
+    const status = h('p', { class: 'nt-status', role: 'status' });
+    let timer;
+    raw.addEventListener('input', () => { e.transcript = raw.value; grow(raw); clearTimeout(timer); timer = setTimeout(read, 1500); });
+    raw.addEventListener('paste', () => { clearTimeout(timer); setTimeout(read, 50); });
+    const pastePane = h('div', { class: 'nt-pane' }, raw, status);
+
+    // Summary tab
+    const editor = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
+    const list = h('div', { class: 'nt-out' });
+    const summaryPane = h('div', { class: 'nt-pane' }, editor, list);
+
+    async function read() {
+      const text = raw.value.trim();
+      if (busy || text.length < 20 || text === lastRead) return;
+      busy = true; lastRead = text;
+      status.textContent = 'Reading the notes\u2026'; status.className = 'nt-status busy';
       try {
-        const r = await api.digest({ text: raw.value, date: e.date, title: titleIn.value.trim() });
-        if (r.summary && (!e.notes || e.notes === '<br>' || confirm('Replace the current summary with the new one?'))) setSummary(r.summary);
-        showActions(r.actions || [], r.engine);
-      } catch (x) { err.textContent = x.message; }
-      go.disabled = false; go.querySelector('span').textContent = label;
-    } });
-    // Found action items: a full-width list. The text wraps, Client/You and the date sit under it, the tick on the right.
-    function showActions(list, engine) {
-      if (!list.length) { fill(out, h('p', { class: 'muted small' }, 'No action items found. You can add them in the Action items tab.')); return; }
-      const rows = list.map((a) => {
-        const on = h('input', { type: 'checkbox', checked: true, class: 'nt-tick', 'aria-label': 'Add this one' });
+        const r = await api.digest({ text, date: e.date, title: titleIn.value.trim() });
+        if (r.summary) { editor.querySelector('.rt-area').innerHTML = r.summary; e.notes = r.summary; }
+        setRows(r.actions || []);
+        status.textContent = r.engine === 'basic' ? 'Done. Found with the basic reader; add an Anthropic key for smarter summaries.' : 'Done.';
+        status.className = 'nt-status';
+        show('summary');
+      } catch (x) { status.textContent = x.message; status.className = 'nt-status err'; lastRead = ''; }
+      busy = false;
+    }
+    function setRows(found) {
+      rows = found.map((a) => {
+        const on = h('input', { type: 'checkbox', checked: true, class: 'nt-tick', 'aria-label': 'Add this action item' });
         const text = h('textarea', { class: 'nt-text', rows: '1', 'aria-label': 'Action item' });
         text.value = a.text;
         text.addEventListener('input', () => grow(text));
         let owner = a.owner === 'andrew' ? 'andrew' : 'client';
-        const seg = h('div', { class: 'seg nt-owner', role: 'radiogroup', 'aria-label': 'Owner' });
-        const drawSeg = () => fill(seg, [['client', 'Client'], ['andrew', 'You']].map(([k, v]) =>
-          h('button', { type: 'button', role: 'radio', 'aria-checked': String(owner === k), class: owner === k ? 'on' : '', onclick: () => { owner = k; drawSeg(); } }, v)));
-        drawSeg();
+        const who = h('div', { class: 'seg nt-owner', role: 'radiogroup', 'aria-label': 'Owner' });
+        const drawWho = () => fill(who, [['client', 'Client'], ['andrew', 'You']].map(([k, v]) =>
+          h('button', { type: 'button', role: 'radio', 'aria-checked': String(owner === k), class: owner === k ? 'on' : '', onclick: () => { owner = k; drawWho(); } }, v)));
+        drawWho();
         const due = datePicker(a.due || '', { placeholder: 'Due date' });
-        const el = h('li', { class: 'nt-row' }, h('div', { class: 'nt-main' }, text, h('div', { class: 'nt-meta' }, seg, due.el)), on);
-        requestAnimationFrame(() => grow(text));
-        return { el, get: () => on.checked && text.value.trim() ? { text: text.value.trim().replace(/\s*\n\s*/g, ' '), owner, due: due.value } : null };
+        const el = h('li', { class: 'nt-row' }, h('div', { class: 'nt-main' }, text, h('div', { class: 'nt-meta' }, who, due.el)), on);
+        return { el, text, get: () => on.checked && text.value.trim() ? { text: text.value.trim().replace(/\s*\n\s*/g, ' '), owner, due: due.value } : null };
       });
-      const addBtn = pbtn(`Add ${plural(list.length, 'action item')}`, { style: 'neutral', lead: 'plus', onclick: () => {
+      drawList();
+    }
+    function drawList() {
+      const saved = d.actions.filter((a) => a.eventId === e.id);
+      fill(list,
+        h('h3', { class: 'nt-h' }, 'Action items'),
+        rows.length || saved.length ? h('ul', { class: 'nt-list' },
+          saved.map((a) => h('li', { class: 'nt-row saved' }, h('div', { class: 'nt-main' }, h('span', { class: 'nt-saved-text' }, a.text),
+            h('span', { class: 'small muted' }, [a.owner === 'andrew' ? 'You' : 'Client', a.due ? `Due ${fmtDay(a.due)}` : '', 'Added'].filter(Boolean).join(' \u00b7 '))), icon('check', 18))),
+          rows.map((r) => r.el))
+          : h('p', { class: 'muted small' }, 'Paste the meeting notes and the action items show up here.'));
+      requestAnimationFrame(() => rows.forEach((r) => grow(r.text)));
+      onPending();
+    }
+    list.addEventListener('change', () => { drawTabsBar(); onPending(); });
+    list.addEventListener('input', onPending);
+    function show(k) {
+      tab = k; drawTabsBar();
+      pastePane.hidden = k !== 'paste'; summaryPane.hidden = k !== 'summary';
+      if (k === 'paste') requestAnimationFrame(() => grow(raw)); else rows.forEach((r) => grow(r.text));
+    }
+    drawList(); show(tab);
+    return {
+      el: h('section', { class: 'nt' }, seg, pastePane, summaryPane),
+      pending: () => rows.filter((r) => r.get()).length,
+      /** Adds the ticked action items to the client's list, linked to this meeting. */
+      commit() {
         const picked = rows.map((r) => r.get()).filter(Boolean);
         for (const a of picked) d.actions.push({ id: uid(), done: false, doneAt: '', eventId: e.id, ...a });
-        changed(); actionList();
-        fill(out, h('p', { class: 'nt-ok' }, icon('check', 16), `Added ${plural(picked.length, 'action item')}.`));
-      } });
-      const sync = () => { const n = rows.filter((r) => r.get()).length; addBtn.querySelector('span').textContent = `Add ${plural(n, 'action item')}`; addBtn.disabled = !n; };
-      out.addEventListener('input', sync); out.addEventListener('change', sync);
-      fill(out, h('div', { class: 'nt-head' }, h('h3', {}, 'Action items found'), h('span', { class: 'small muted' }, 'Untick any you don\u2019t want')),
-        h('ul', { class: 'nt-list' }, rows.map((r) => r.el)),
-        h('div', { class: 'nt-foot' }, addBtn,
-          engine === 'basic' ? h('span', { class: 'small muted' }, 'Found with the basic reader. Add an Anthropic key for smarter summaries.') : null));
-    }
-    return h('section', { class: 'nt' },
-      h('div', { class: 'nt-title' }, h('h3', {}, 'Paste meeting notes'), h('span', { class: 'small muted' }, 'Summary and action items in one step')),
-      raw, h('div', { class: 'nt-go' }, go), err, out);
+        rows = [];
+        return picked.length;
+      },
+    };
   }
 
   function eventPanel(e, isNew) {
@@ -684,28 +717,37 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     const date = datePicker(e.date, { placeholder: 'Date' }), time = timePicker(e.time, { placeholder: 'Time' });
     const kind = h('select', {}, [['meeting', 'Meeting'], ['update', 'Update'], ['milestone', 'Milestone']].map(([k, v]) => h('option', { value: k, selected: e.kind === k }, v)));
     const link = h('input', { type: 'url', value: e.link, placeholder: 'Google Meet or other video link' });
-    const notes = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
-    const recap = api?.digest ? notesTool(e, titleIn, (html) => { notes.querySelector('.rt-area').innerHTML = html; e.notes = html; }) : null;
+    let saveBtn = null;
+    const tool = api?.digest ? notesTool(e, titleIn, () => drawSave()) : null;
+    const notes = tool ? null : richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
     let removed = false, emailAfterClose = false;
+    // One button: "Save meeting summary" once there is something to save from the notes, otherwise Add or Done.
+    saveBtn = pbtn(isNew ? 'Add' : 'Done', { style: 'primary', onclick: () => dlg.close() });
+    function drawSave() {
+      if (!saveBtn) return;
+      const n = tool?.pending() || 0;
+      saveBtn.querySelector('span').textContent = n || (e.transcript || (isPast(e) && e.notes)) && !isNew ? 'Save meeting summary' : isNew ? 'Add' : 'Done';
+    }
     const dlg = sheet(isNew ? 'New meeting or update' : 'Meeting or update', h('div', { class: 'sp-stack' },
       titleIn,
       h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Date', date.el), h('div', { class: 'f' }, 'Time', time.el), h('label', { class: 'f' }, 'Type', kind)),
       h('label', { class: 'f' }, 'Video link', link),
-      recap,
-      h('div', {}, h('h3', {}, isPast(e) ? 'Summary' : 'Notes'), notes)),
+      tool ? tool.el : h('div', {}, h('h3', {}, isPast(e) ? 'Summary' : 'Notes'), notes)),
       [isNew ? null : h('button', { type: 'button', class: 'link-btn danger', onclick: () => { removed = true; d.events = d.events.filter((x) => x !== e); dlg.close(); } }, 'Delete'),
        h('span', { class: 'spacer' }),
-       api?.notify ? pbtn('Email the team', { style: 'neutral', lead: 'mail', onclick: () => {
+       api?.notify ? pbtn('Email the team', { style: 'neutral', lead: 'mail', cls: 'sheet-email', title: 'Email the team', onclick: () => {
          if (!titleIn.value.trim()) { titleIn.focus(); return; }
          if (!time.value) { alert('Add a time first so the calendar invite is right.'); return; }
          emailAfterClose = true; dlg.close();
        } }) : null,
-       pbtn(isNew ? 'Add' : 'Done', { style: 'primary', onclick: () => dlg.close() })]);
+       saveBtn]);
+    drawSave();
     dlg.addEventListener('close', () => {
       if (!removed) {
         Object.assign(e, { title: titleIn.value.trim(), date: date.value || e.date, time: time.value, kind: kind.value, link: link.value.trim() });
         if (e.link && !/^https?:\/\//i.test(e.link)) e.link = `https://${e.link}`;
         if (isNew && e.title) d.events.push(e);
+        if (tool) tool.commit();
       }
       actionList();
       eventList(); drawMeta(); changed();

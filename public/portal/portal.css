@@ -385,6 +385,8 @@ dialog.sd.sd-pop, dialog.sd.sd-pop .sd-body { overflow: visible; }
   .tabbar { padding: 0 16px; gap: 20px; }
   .g-week { font-size: 11px; }
   dialog.sp-sheet { width: 100vw; border-left: 0; }
+  .sp-sheet-foot .sheet-email > span { display: none; }
+  .sp-sheet-foot .sheet-email { padding-left: 10px; padding-right: 10px; }
 }
 
 .bs-list .danger { color: var(--err); }
@@ -429,25 +431,35 @@ html[data-theme='dark'] .dropzone:hover, html[data-theme='dark'] .dropzone.over 
 .g-ev.past { color: var(--soft); }
 .g-ev.past .g-ev-date span { color: var(--soft); }
 
-/* Paste meeting notes -> summary and action items. A full-width band between dividers, no card. */
-.nt { margin: 4px -24px; padding: 20px 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
-.nt-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.nt-title h3, .nt-head h3 { margin: 0; }
-.nt-raw { display: block; width: 100%; min-height: 160px; resize: none; overflow: hidden; box-sizing: border-box; margin: 0;
+/* Meeting notes: Paste notes | Summary tabs in a full-width band between dividers, no card. */
+.nt { margin: 4px -24px; padding: 20px 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 16px; }
+.nt-tabs { justify-self: start; }
+.nt-tabs .ct { margin-left: 2px; }
+.nt-pane { display: grid; gap: 12px; }
+.nt-pane[hidden] { display: none; }
+.nt-raw { display: block; width: 100%; min-height: 220px; resize: none; overflow: hidden; box-sizing: border-box; margin: 0;
   font: inherit; font-size: 14px; line-height: 1.55; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .nt-raw:focus { outline: none; border-color: var(--ink); }
-.nt-go .pb { width: 100%; justify-content: center; }
-.nt-err { margin: 0; color: var(--err); font-size: 13px; }
-.nt-err:empty { display: none; }
-.nt-out:empty { display: none; }
-.nt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.nt-status { margin: 0; font-size: 13px; color: var(--soft); }
+.nt-status:empty { display: none; }
+.nt-status.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--ink); vertical-align: -1px; animation: nt-spin .8s linear infinite; }
+.nt-status.err { color: var(--err); }
+@keyframes nt-spin { to { transform: rotate(360deg); } }
+.nt-h { margin: 8px 0 0; }
 .nt-list { list-style: none; margin: 8px -24px 0; padding: 0; border-top: 1px solid var(--line); }
 .nt-row { display: flex; align-items: flex-start; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.nt-row.saved { color: var(--soft); }
+.nt-row.saved > svg { flex: none; color: var(--ok, #1f8a4c); margin-top: 2px; }
+.nt-saved-text { font-size: 15px; font-weight: 600; color: var(--ink); }
 .nt-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
 .nt-text { display: block; width: 100%; resize: none; overflow: hidden; border: 0; padding: 0; margin: 0; background: none; box-sizing: border-box;
   font: inherit; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); min-height: 0; }
 .nt-text:focus { outline: none; box-shadow: 0 2px 0 -1px var(--line-strong); }
 .nt-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nt-tick { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); }
+.nt-row:has(.nt-tick:not(:checked)) .nt-main { opacity: .45; }
+.nt-acts li { align-items: flex-start; }
+.nt-acts li.done .sp-main > span:first-child { text-decoration: line-through; color: var(--soft); }
 /* Client/You and the date: same 32px height, 8px corners, so their tops and bottoms line up. */
 .nt-meta { align-items: stretch; }
 .nt-owner { height: 32px; box-sizing: border-box; padding: 2px; border-radius: 8px; align-items: stretch; }
@@ -455,7 +467,5 @@ html[data-theme='dark'] .dropzone:hover, html[data-theme='dark'] .dropzone.over 
 .nt-meta .dp-btn { height: 32px; box-sizing: border-box; border-radius: 8px; padding: 0 12px; font-size: 12px; line-height: 1; min-height: 0; }
 .nt-tick { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); }
 .nt-row:has(.nt-tick:not(:checked)) .nt-main { opacity: .45; }
-.nt-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
-.nt-ok { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ok, #1f8a4c); font-size: 13px; font-weight: 600; }
 .nt-acts li { align-items: flex-start; }
 .nt-acts li.done .sp-main > span:first-child { text-decoration: line-through; color: var(--soft); }
