@@ -212,7 +212,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     for (const [folder, files] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
       if (folder) {
         const index = files.find((f) => f.path === `${folder}/index.html`);
-        out.push({ name: folder.replace(/[-_]+/g, ' '), ic: index ? 'monitor' : 'folder', url: index ? index.url.replace(/index\.html$/, '') : null,
+        out.push({ name: folder.replace(/[-_]+/g, ' '), ic: index ? 'monitor' : 'folder', cover: files.some((f) => f.path === `${folder}/_cover.png`), url: index ? index.url.replace(/index\.html$/, '') : null,
           type: index ? 'Presentation' : `Folder \u00b7 ${plural(files.length, 'file')}`, size: kb(files.reduce((n, f) => n + f.size, 0)), at: when(latest(files)), path: folder });
       } else for (const f of files) out.push({ name: f.path, ic: 'file', url: f.url, type: (f.path.split('.').pop() || 'File').toUpperCase(), size: kb(f.size), at: when(f), path: f.path });
     }
@@ -242,6 +242,8 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       h('td', { class: 'num hide-m' }, f.size),
       h('td', { class: 'hide-m' }, f.at),
       h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, f.url ? ext(f.url, 'Open') : null,
+        editable && f.ic === 'monitor' && api?.upload ? h('button', { type: 'button', class: 'link-btn hide-m', title: 'Make the image that shows when you share this link',
+          onclick: () => coverFor([f.path]) }, f.cover ? 'Refresh preview' : 'Add preview') : null,
         editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${f.name}`, onclick: () => removeFiles(f.path) }, icon('x', 16)) : null))) }));
     const all = [...docs, ...links, ...files];
     const n = { all: all.length, documents: docs.length, links: links.length, files: files.length };
@@ -336,10 +338,40 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       try { d.files = (await api.upload(file, path)).files; }
       catch (e) { status.textContent = e.message; return; }
     }
+    // A presentation folder gets a share image of its first slide.
+    await coverFor([...new Set(items.filter((i) => /^[^/]+\/index\.html$/.test(i.path)).map((i) => i.path.split('/')[0]))]);
     status.textContent = items.length ? 'Uploaded' : '';
     setTimeout(() => { status.textContent = ''; }, 2500);
     if (items.length) dropOpen = false;
     fileList();
+  }
+  // Renders the deck's first slide in a hidden frame and saves it as <folder>/_cover.png. The file server
+  // puts that image and the deck's title in the share preview, so a pasted link shows the slide.
+  async function coverFor(folders) {
+    for (const folder of folders) {
+      const index = d.files.find((f) => f.path === `${folder}/index.html`);
+      if (!index) continue;
+      upStatus.textContent = 'Making the share image\u2026';
+      const fr = h('iframe', { src: index.url, 'aria-hidden': 'true', tabindex: '-1', style: 'position:fixed;left:-12000px;top:0;width:1200px;height:630px;border:0' });
+      try {
+        const loaded = new Promise((res, rej) => { fr.onload = res; setTimeout(() => rej(new Error('The presentation took too long to load.')), 20000); });
+        document.body.append(fr);
+        await loaded;
+        const win = fr.contentWindow, doc = fr.contentDocument;
+        await new Promise((r) => setTimeout(r, 2500)); // let the first slide finish animating in
+        await doc.fonts?.ready;
+        if (!win.htmlToImage) await new Promise((res, rej) => {
+          const sc = doc.createElement('script'); sc.src = '/sign/admin/vendor/html-to-image.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the image tool.')); doc.head.append(sc);
+        });
+        const blob = await win.htmlToImage.toBlob(doc.body, { width: 1200, height: 630, pixelRatio: 1,
+          backgroundColor: win.getComputedStyle(doc.body).backgroundColor, filter: (n) => !['BUTTON', 'NAV'].includes(n.tagName) });
+        if (!blob) throw new Error('The share image came out empty.');
+        d.files = (await api.upload(new File([blob], '_cover.png', { type: 'image/png' }), `${folder}/_cover.png`)).files;
+        upStatus.textContent = 'Share image saved';
+      } catch (e) { upStatus.textContent = `No share image: ${e.message}`; }
+      finally { fr.remove(); }
+    }
+    if (folders.length) { setTimeout(() => { upStatus.textContent = ''; }, 3000); fileList(); }
   }
   async function removeFiles(path) {
     if (!confirm(`Remove ${path} from this client's folder?`)) return;
