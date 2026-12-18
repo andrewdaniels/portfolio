@@ -42,7 +42,7 @@ const table = (cols, rows, opts = {}) => h('div', { class: 'sp-table-scroll' }, 
   h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.cls || '', scope: 'col' }, c.label || '')))),
   h('tbody', {}, rows)));
 
-export function projectSpace({ data, editable = false, title = null, menu = [], onSave = () => {}, onToggleAction, api }) {
+export function projectSpace({ data, editable = false, title = null, status = null, menu = [], onSave = () => {}, onToggleAction, api }) {
   const d = data;
   d.phases ||= []; d.events ||= []; d.actions ||= []; d.links ||= []; d.members ||= []; d.files ||= []; d.documents ||= [];
   const changed = () => onSave(d);
@@ -212,7 +212,7 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     for (const [folder, files] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
       if (folder) {
         const index = files.find((f) => f.path === `${folder}/index.html`);
-        out.push({ name: folder.replace(/[-_]+/g, ' '), ic: index ? 'monitor' : 'folder', url: index ? index.url.replace(/index\.html$/, '') : null,
+        out.push({ name: folder.replace(/[-_]+/g, ' '), ic: index ? 'monitor' : 'folder', cover: files.some((f) => f.path === `${folder}/_cover.png`), url: index ? index.url.replace(/index\.html$/, '') : null,
           type: index ? 'Presentation' : `Folder \u00b7 ${plural(files.length, 'file')}`, size: kb(files.reduce((n, f) => n + f.size, 0)), at: when(latest(files)), path: folder });
       } else for (const f of files) out.push({ name: f.path, ic: 'file', url: f.url, type: (f.path.split('.').pop() || 'File').toUpperCase(), size: kb(f.size), at: when(f), path: f.path });
     }
@@ -242,6 +242,8 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
       h('td', { class: 'num hide-m' }, f.size),
       h('td', { class: 'hide-m' }, f.at),
       h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, f.url ? ext(f.url, 'Open') : null,
+        editable && f.ic === 'monitor' && api?.upload ? h('button', { type: 'button', class: 'link-btn hide-m', title: 'Make the image that shows when you share this link',
+          onclick: () => coverFor([f.path]) }, f.cover ? 'Refresh preview' : 'Add preview') : null,
         editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${f.name}`, onclick: () => removeFiles(f.path) }, icon('x', 16)) : null))) }));
     const all = [...docs, ...links, ...files];
     const n = { all: all.length, documents: docs.length, links: links.length, files: files.length };
@@ -257,7 +259,7 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     if (editable && (fileFilter === 'all' || fileFilter === 'links')) rows.push(addingLink === 'new' ? linkEditRow() : addCta('Add link', 5, () => { addingLink = 'new'; fileList(); }));
     const typeHead = h('button', { type: 'button', class: 'sort', onclick: () => { sortDir *= -1; fileList(); } }, 'Type', icon('chevronDown', 14));
     if (sortDir < 0) typeHead.classList.add('up');
-    fill(filesPane, bar, table([{ label: 'Name' }, { label: typeHead, cls: 'hide-m w-type' }, { label: 'Size', cls: 'num hide-m w-size' }, { label: 'Updated', cls: 'hide-m w-upd' }, { cls: 'acts w-acts' }], rows, { cls: 'files' }));
+    fill(filesPane, bar, ...(dropOpen && dropZone ? [dropZone] : []), table([{ label: 'Name' }, { label: typeHead, cls: 'hide-m w-type' }, { label: 'Size', cls: 'num hide-m w-size' }, { label: 'Updated', cls: 'hide-m w-upd' }, { cls: 'acts w-acts' }], rows, { cls: 'files' }));
     if (addingLink) filesPane.querySelector('.ir-input')?.focus();
     drawTabs();
   }
@@ -277,33 +279,99 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
       },
     });
   }
+  // Upload opens a drop area under the Files tab bar. Drag files or a presentation folder from the desktop onto it,
+  // or use its two buttons. Dragging files over the pane opens it too.
+  let dropOpen = false, dropZone = null;
+  const upStatus = h('span', { class: 'small up-status', role: 'status' });
   if (editable) {
-    const status = h('span', { class: 'small up-status', role: 'status' });
-    const menuEl = h('div', { class: 'pop-menu', hidden: true });
     const pick = (dir) => {
-      menuEl.hidden = true;
       const inp = h('input', { type: 'file', multiple: true, ...(dir ? { webkitdirectory: '' } : {}) });
-      inp.onchange = () => upload([...inp.files], status);
+      inp.onchange = () => upload([...inp.files]);
       inp.click();
     };
-    add(menuEl, 
-      h('button', { type: 'button', onclick: () => pick(false) }, icon('file', 16), h('span', {}, 'Files')),
-      h('button', { type: 'button', onclick: () => pick(true) }, icon('monitor', 16), h('span', {}, 'Presentation folder'), h('small', {}, 'A folder with an index.html')));
-    const btn = pbtn('Upload', { style: 'neutral', lead: 'upload', onclick: (e) => { e.stopPropagation(); menuEl.hidden = !menuEl.hidden; } });
-    document.addEventListener('click', (e) => { if (!menuEl.contains(e.target)) menuEl.hidden = true; });
-    toolsFor.files = h('div', { class: 'pop-wrap' }, status, btn, menuEl);
+    const hint = h('p', { class: 'dz-title' });
+    const idle = () => { hint.textContent = 'Drag files or a presentation folder here'; };
+    idle();
+    dropZone = h('div', { class: 'dropzone' },
+      h('span', { class: 'dz-icon' }, icon('upload', 20)), hint,
+      h('p', { class: 'dz-sub' }, 'A presentation is a folder with an index.html. Only this client\u2019s team can open them.'),
+      h('div', { class: 'dz-btns' },
+        pbtn('Files', { style: 'secondary', size: 'sm', lead: 'file', onclick: () => pick(false) }),
+        pbtn('Presentation folder', { style: 'secondary', size: 'sm', lead: 'monitor', onclick: () => pick(true) })),
+      h('button', { type: 'button', class: 'icon-x dz-close', 'aria-label': 'Close upload area', onclick: () => { dropOpen = false; fileList(); } }, icon('x', 16)));
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    let depth = 0;
+    const leave = () => { depth = 0; dropZone.classList.remove('over'); idle(); };
+    dropZone.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; dropZone.classList.add('over');
+      const n = e.dataTransfer.items?.length || 0; hint.textContent = n > 1 ? `Drop ${n} items here` : 'Drop it here'; });
+    dropZone.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    dropZone.addEventListener('dragleave', () => { if (--depth <= 0) leave(); });
+    dropZone.addEventListener('drop', async (e) => { e.preventDefault(); leave(); upload(await droppedFiles(e.dataTransfer)); });
+    // Files dragged over the pane open the drop area; a drop that misses it does nothing instead of opening the file.
+    filesPane.addEventListener('dragenter', (e) => { if (hasFiles(e) && !dropOpen) { dropOpen = true; fileList(); } });
+    filesPane.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    filesPane.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    const btn = pbtn('Upload', { style: 'neutral', lead: 'upload', onclick: () => { dropOpen = !dropOpen; fileList(); } });
+    toolsFor.files = h('div', { class: 'pop-wrap' }, upStatus, btn);
   }
-  async function upload(files, status) {
-    files = files.filter((f) => !/(^|\/)\.|Thumbs\.db$/.test(f.webkitRelativePath || f.name));
+  // Walks dropped folders so their files keep their paths (deck/index.html, deck/img/a.png).
+  async function droppedFiles(dt) {
+    const entries = [...(dt.items || [])].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+    if (!entries.length) return [...(dt.files || [])].map((f) => ({ file: f, path: f.name }));
+    const out = [];
+    const fileOf = (en) => new Promise((res, rej) => en.file(res, rej));
+    const readAll = async (dir) => { const r = dir.createReader(), all = []; for (;;) { const b = await new Promise((res, rej) => r.readEntries(res, rej)); if (!b.length) return all; all.push(...b); } };
+    const walk = async (en) => {
+      if (en.isFile) out.push({ file: await fileOf(en), path: en.fullPath.replace(/^\//, '') });
+      else if (en.isDirectory) for (const c of await readAll(en)) await walk(c);
+    };
+    for (const en of entries) await walk(en);
+    return out;
+  }
+  async function upload(items) {
+    const status = upStatus;
+    items = items.map((f) => (f instanceof File ? { file: f, path: f.webkitRelativePath || f.name } : f))
+      .filter(({ path }) => !/(^|\/)\.|Thumbs\.db$/.test(path));
     let n = 0;
-    for (const f of files) {
-      status.textContent = `Uploading ${++n} of ${files.length}…`;
-      try { d.files = (await api.upload(f, f.webkitRelativePath || f.name)).files; }
+    for (const { file, path } of items) {
+      status.textContent = `Uploading ${++n} of ${items.length}\u2026`;
+      try { d.files = (await api.upload(file, path)).files; }
       catch (e) { status.textContent = e.message; return; }
     }
-    status.textContent = files.length ? 'Uploaded' : '';
+    // A presentation folder gets a share image of its first slide.
+    await coverFor([...new Set(items.filter((i) => /^[^/]+\/index\.html$/.test(i.path)).map((i) => i.path.split('/')[0]))]);
+    status.textContent = items.length ? 'Uploaded' : '';
     setTimeout(() => { status.textContent = ''; }, 2500);
+    if (items.length) dropOpen = false;
     fileList();
+  }
+  // Renders the deck's first slide in a hidden frame and saves it as <folder>/_cover.png. The file server
+  // puts that image and the deck's title in the share preview, so a pasted link shows the slide.
+  async function coverFor(folders) {
+    for (const folder of folders) {
+      const index = d.files.find((f) => f.path === `${folder}/index.html`);
+      if (!index) continue;
+      upStatus.textContent = 'Making the share image\u2026';
+      const fr = h('iframe', { src: index.url, 'aria-hidden': 'true', tabindex: '-1', style: 'position:fixed;left:-12000px;top:0;width:1200px;height:630px;border:0' });
+      try {
+        const loaded = new Promise((res, rej) => { fr.onload = res; setTimeout(() => rej(new Error('The presentation took too long to load.')), 20000); });
+        document.body.append(fr);
+        await loaded;
+        const win = fr.contentWindow, doc = fr.contentDocument;
+        await new Promise((r) => setTimeout(r, 2500)); // let the first slide finish animating in
+        await doc.fonts?.ready;
+        if (!win.htmlToImage) await new Promise((res, rej) => {
+          const sc = doc.createElement('script'); sc.src = '/sign/admin/vendor/html-to-image.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the image tool.')); doc.head.append(sc);
+        });
+        const blob = await win.htmlToImage.toBlob(doc.body, { width: 1200, height: 630, pixelRatio: 1,
+          backgroundColor: win.getComputedStyle(doc.body).backgroundColor, filter: (n) => !['BUTTON', 'NAV'].includes(n.tagName) });
+        if (!blob) throw new Error('The share image came out empty.');
+        d.files = (await api.upload(new File([blob], '_cover.png', { type: 'image/png' }), `${folder}/_cover.png`)).files;
+        upStatus.textContent = 'Share image saved';
+      } catch (e) { upStatus.textContent = `No share image: ${e.message}`; }
+      finally { fr.remove(); }
+    }
+    if (folders.length) { setTimeout(() => { upStatus.textContent = ''; }, 3000); fileList(); }
   }
   async function removeFiles(path) {
     if (!confirm(`Remove ${path} from this client's folder?`)) return;
@@ -401,8 +469,8 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     fill(avatarsEl, ...shown.map((x) => h('span', { class: 'av' }, initials(x))), m.length > 3 ? h('span', { class: 'av more' }, `+${m.length - 3}`) : null);
   }
   avatars();
-  const proposalsWithTimeline = d.documents.filter((x) => x.kind === 'proposal' && x.timeline?.length);
-  const importIt = () => importPhases(proposalsWithTimeline);
+  const canImport = editable && !!api?.importItem;
+  const importIt = () => importDialog();
   const meta = h('p', { class: 'sp-meta-line' });
   function drawMeta() {
     const t = today();
@@ -413,17 +481,18 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
   }
   drawMeta();
   const actions = h('div', { class: 'sp-actions' },
-    editable && proposalsWithTimeline.length ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import phases from the proposal' }) : null,
+    status,
+    canImport ? pbtn('Import', { style: 'ghost', lead: 'download', onclick: importIt, title: 'Import a proposal or document' }) : null,
     editable ? pbtn('Add phase', { style: 'neutral', lead: 'calendarPlus', onclick: startAddPhase }) : null,
     editable ? h('span', { class: 'sp-vsep', 'aria-hidden': 'true' }) : null,
     avatarsEl,
-    editable ? pbtn('Invite', { style: 'primary', size: '', onclick: () => inviteModal() }) : null);
+    editable ? pbtn('Invite', { style: 'primary', size: '', lead: 'userPlus', onclick: () => inviteModal() }) : null);
   const themeLabel = () => document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
   function moreSheet() {
     const items = [
       ...(editable ? [{ icon: 'userPlus', label: 'Invite people', onclick: () => inviteModal() },
         { icon: 'calendarPlus', label: 'Add phase', onclick: startAddPhase },
-        proposalsWithTimeline.length ? { icon: 'download', label: 'Import from proposal', onclick: importIt } : null] : []),
+        canImport ? { icon: 'download', label: 'Import a proposal or document', onclick: importIt } : null] : []),
       ...menu,
       { icon: 'moon', label: themeLabel(), onclick: () => document.querySelector('.theme-toggle')?.click() },
     ].filter(Boolean);
@@ -530,15 +599,45 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
     });
   }
 
-  async function importPhases(props) {
-    const p = props.find((x) => x.status === 'accepted') || props[0];
-    const label = props.length > 1 ? `from "${p.title}"` : '';
-    if (d.phases.length && !confirm(`Replace the current timeline with the phases ${label || 'from the proposal'}?`)) return;
-    try {
-      const out = await api.importPhases(p.id);
-      d.phases.splice(0, d.phases.length, ...out.phases);
-      g.update(d.phases); phaseList(); drawMeta(); changed();
-    } catch (e) { alert(e.message); }
+  // Import: pick any proposal or signing document. It links to this client, its contact joins the team,
+  // an unnamed client takes the company's name, and a proposal's timeline becomes the phases.
+  async function importDialog() {
+    const list = h('div', { class: 'imp-list', role: 'radiogroup', 'aria-label': 'Proposals and documents' }, h('p', { class: 'muted' }, 'Loading…'));
+    const search = h('input', { type: 'search', class: 'sd-field imp-search', placeholder: 'Search by title, client or email', 'aria-label': 'Search' });
+    let items = [], picked = null;
+    const dlg = sdDialog({
+      eyebrow: 'Import', title: 'Bring in a proposal or document',
+      body: h('div', {}, search, list,
+        h('p', { class: 'sd-hint' }, 'It links to this client and its contact joins the team. A proposal\u2019s timeline becomes the phases.')),
+      primary: { label: 'Import', icon: 'download', busy: 'Importing\u2026', run: async () => {
+        const it = items.find((x) => x.id === picked);
+        if (!it) { dlg.err.textContent = 'Pick a proposal or document.'; return false; }
+        if (it.phases && d.phases.length && !confirm(`Replace the current timeline with the ${plural(it.phases, 'phase')} from "${it.title}"?`)) return false;
+        const out = await api.importItem(it.kind, it.id);
+        Object.assign(d, { members: out.client.members, documents: out.client.documents, proposalIds: out.client.proposalIds, docIds: out.client.docIds });
+        if (out.phases.length) { d.phases.splice(0, d.phases.length, ...out.phases); g.update(d.phases); }
+        phaseList(); fileList(); teamList(); avatars(); drawMeta(); drawTabs(); changed();
+      } },
+    });
+    const status = (x) => ({ accepted: 'Accepted', completed: 'Signed', sent: 'Sent', viewed: 'Viewed', draft: 'Draft', declined: 'Declined' }[x.status] || x.status || '');
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const shown = items.filter((x) => !q || [x.title, x.who.name, x.who.email, x.who.company].join(' ').toLowerCase().includes(q));
+      fill(list, shown.length ? shown.map((x) => {
+        const here = x.client && x.client.id === d.id;
+        const radio = h('input', { type: 'radio', name: 'imp', value: x.id, checked: x.id === picked, onchange: () => { picked = x.id; dlg.err.textContent = ''; } });
+        return h('label', { class: `imp-row${x.id === picked ? ' on' : ''}` }, radio,
+          h('span', { class: 'imp-icon' }, icon(x.kind === 'proposal' ? 'file' : 'edit', 18)),
+          h('span', { class: 'imp-main' }, h('strong', {}, x.title || 'Untitled'),
+            h('span', { class: 'small' }, [x.kind === 'proposal' ? 'Proposal' : 'Document', status(x), x.who.company || x.who.name || x.who.email,
+              x.phases ? plural(x.phases, 'phase') : ''].filter(Boolean).join(' \u00b7 '))),
+          h('span', { class: 'imp-tag small' }, here ? 'Linked here' : x.client ? x.client.name : ''));
+      }) : h('p', { class: 'muted' }, items.length ? 'Nothing matches that search.' : 'No proposals or documents yet.'));
+    };
+    list.addEventListener('change', () => { for (const r of list.querySelectorAll('.imp-row')) r.classList.toggle('on', r.querySelector('input').checked); });
+    search.addEventListener('input', draw);
+    try { items = await api.importable(); draw(); } catch (e) { fill(list, h('p', { class: 'msg err' }, e.message)); }
+    search.focus();
   }
 
   // ---------- layout ----------
@@ -554,10 +653,12 @@ export function projectSpace({ data, editable = false, title = null, menu = [], 
       add(panes.events, eventsSection);
       if (teamSection) add(panes.team, teamSection);
       mbar.prepend(avatarsEl);
+      if (status) mbar.prepend(status);
     } else {
       add(side, eventsSection);
       if (teamSection) add(side, teamSection);
       actions.insertBefore(avatarsEl, actions.lastChild?.classList?.contains('pb-primary') ? actions.lastChild : null);
+      if (status) actions.prepend(status);
     }
     show(current);
   }

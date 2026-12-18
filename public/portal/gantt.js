@@ -40,6 +40,7 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
   const empty = h('p', { class: 'g-empty muted' });
   el.append(scroller, empty);
 
+  const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
   let from, days, colW;
   function range() {
     const t = today();
@@ -60,14 +61,37 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
   function draw() {
     range();
     const width = days * colW + PAD * 2, t = today();
-    const head = h('div', { class: 'g-head', style: `width:${width}px` });
+    // Header: the month where it starts, then a number for every day. Mondays are larger.
+    // When columns are too narrow for every number, only Mondays and today keep theirs.
+    const head = h('div', { class: `g-head${colW < 20 ? ' dense' : ''}`, style: `width:${width}px` });
+    const dayEls = [];
     for (let i = 0; i < days; i++) {
-      const d = add(from, i), dt = new Date(parse(d));
-      if (dt.getUTCDay() === 1 || i === 0) head.append(h('span', { class: 'g-week', style: `left:${PAD + i * colW}px` },
-        dt.getUTCDate() <= 7 || i === 0 ? fmt(d, { month: 'short', day: 'numeric' }) : fmt(d, { day: 'numeric' })));
+      const d = add(from, i), dt = new Date(parse(d)), left = PAD + i * colW;
+      if (i === 0 || dt.getUTCDate() === 1) head.append(h('span', { class: 'g-month', style: `left:${left}px` }, fmt(d, { month: 'short' })));
+      const num = h('span', { class: `g-day${dt.getUTCDay() === 1 ? ' wk' : ''}${d === t ? ' now' : ''}`, style: `left:${left}px;width:${colW}px` },
+        h('span', { class: 'g-dn' }, String(dt.getUTCDate())), h('span', { class: 'g-dl' }, WD[dt.getUTCDay()]));
+      dayEls.push(num); head.append(num);
     }
     const firstMon = (8 - new Date(parse(from)).getUTCDay()) % 7;
-    const grid = h('div', { class: 'g-grid', style: `width:${width}px;background-size:${colW * 7}px 100%;background-position:${PAD + firstMon * colW}px 0` });
+    const grid = h('div', { class: 'g-grid', style: `width:${width}px;background-size:${colW * 7}px 100%, ${colW}px 100%;background-position:${PAD + firstMon * colW}px 0, ${PAD}px 0` });
+    // Hovering a day tints its column and names it in a tooltip under the header.
+    const hover = h('div', { class: 'g-hover', hidden: true, style: `width:${colW}px` });
+    const tipDay = h('span', { class: 'g-tip-day' }), tipDate = h('strong', {});
+    const tip = h('div', { class: 'g-tip', hidden: true, role: 'tooltip' }, tipDay, tipDate);
+    let hoverI = -1;
+    const showDay = (i) => {
+      if (i === hoverI) return;
+      if (dayEls[hoverI]) dayEls[hoverI].classList.remove('hover');
+      hoverI = i;
+      if (i < 0) { hover.hidden = tip.hidden = true; return; }
+      const d = add(from, i), cx = PAD + i * colW;
+      dayEls[i].classList.add('hover');
+      hover.hidden = tip.hidden = false;
+      hover.style.left = `${cx}px`;
+      tip.style.left = `${cx + colW / 2}px`;
+      tipDay.textContent = fmt(d, { weekday: 'long' });
+      tipDate.textContent = fmt(d, { month: 'long', day: 'numeric' });
+    };
     const rows = h('div', { class: 'g-rows', style: `width:${width}px` });
     const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     for (const p of sorted) {
@@ -98,7 +122,14 @@ export function gantt({ phases = [], editable = false, onChange = () => {}, onOp
     }
     const now = parse(t) >= parse(from) && parse(t) < parse(from) + days * DAY
       ? h('div', { class: 'g-today', style: `left:${x(t) + Math.round(colW / 2)}px`, title: 'Today' }, h('span', {}, 'Today')) : null;
-    scroller.replaceChildren(h('div', { class: 'g-canvas', style: `width:${width}px` }, head, grid, rows, now));
+    const canvas = h('div', { class: 'g-canvas', style: `width:${width}px` }, head, grid, hover, rows, now, tip);
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const px = e.clientX - canvas.getBoundingClientRect().left;
+      showDay(px < PAD || px >= PAD + days * colW ? -1 : Math.floor((px - PAD) / colW));
+    });
+    canvas.addEventListener('pointerleave', () => showDay(-1));
+    scroller.replaceChildren(canvas);
     // On narrow screens the chart scrolls sideways: start with today in view.
     if (now && !el._scrolled) { el._scrolled = true; requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, x(t) - scroller.clientWidth / 3); }); }
     empty.textContent = list.length ? '' : editable ? 'No phases yet. Click a day in the timeline to add one, or import them from a proposal.' : 'The timeline will appear here once the project is scheduled.';

@@ -114,6 +114,7 @@ function cleanClient(d, prev) {
     })).filter((a) => a.text),
     links: cleanLinks(d.links, 60),
     proposalIds: (Array.isArray(d.proposalIds) ? d.proposalIds : prev?.proposalIds || []).filter(validId).slice(0, 100),
+    docIds: (Array.isArray(d.docIds) ? d.docIds : prev?.docIds || []).filter(validId).slice(0, 100),
   };
   if (!c.name) throw new Error('Add a client name.');
   return c;
@@ -169,6 +170,13 @@ async function documentsFor(c, origin, admin) {
         url: `${origin}/sign/?d=${d.id}&t=${d.token}`, pdf: `${origin}/api/esign/pdf?d=${d.id}&t=${d.token}&download=1`,
       });
     }
+  }
+  for (const id of c.docIds || []) {
+    const d = await esign().get(`${id}/meta.json`, { type: 'json' }).catch(() => null);
+    if (d && (admin || d.status !== 'draft') && !out.some((x) => x.id === d.id)) out.push({
+      kind: 'agreement', id: d.id, title: d.title, status: d.status, at: d.emailedAt || d.createdAt, completedAt: d.completedAt,
+      url: `${origin}/sign/?d=${d.id}&t=${d.token}`, pdf: `${origin}/api/esign/pdf?d=${d.id}&t=${d.token}&download=1`,
+    });
   }
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
@@ -391,6 +399,53 @@ async function adminImportPhases(req) {
   return json({ phases: phasesFromProposal(p, day(b.start) || p.inquiry?.start) });
 }
 
+/** Every proposal and signing document, with who it's for and which client it's linked to, for the Import picker. */
+async function adminImportable() {
+  const { clients, props } = await syncFromProposals();
+  const owner = (kind, id) => { const c = clients.find((x) => (kind === 'proposal' ? x.proposalIds : x.docIds || []).includes(id)); return c ? { id: c.id, name: c.name } : null; };
+  const st = esign();
+  const { blobs } = await st.list();
+  const docs = (await Promise.all(blobs.filter((b) => b.key.endsWith('/meta.json')).map((b) => st.get(b.key, { type: 'json' })))).filter(Boolean);
+  const fromProposal = new Set(props.map((p) => p.signDocId).filter(Boolean));
+  const items = [
+    ...props.map((p) => ({ kind: 'proposal', id: p.id, title: p.title, status: p.status, at: p.sentAt || p.createdAt,
+      who: { name: p.client?.name || '', email: p.client?.email || '', company: p.client?.company || '' }, phases: (p.timeline || []).length, client: owner('proposal', p.id) })),
+    ...docs.filter((d) => !fromProposal.has(d.id)).map((d) => ({ kind: 'document', id: d.id, title: d.title, status: d.status, at: d.emailedAt || d.createdAt,
+      who: { name: d.signer?.name || '', email: d.signer?.email || '', company: '' }, phases: 0, client: owner('document', d.id) })),
+  ];
+  return json(items.sort((a, b) => String(b.at).localeCompare(String(a.at))));
+}
+
+/** Links a proposal or document to a client (moving it from any other client), adds its contact to the team,
+ *  names an unnamed client after the company, and returns the proposal's timeline as dated phases. */
+async function adminImport(req) {
+  const b = await req.json().catch(() => ({}));
+  const c = await loadClient(b.id);
+  if (!c) return fail('Not found.', 404);
+  if (!validId(b.itemId) || !['proposal', 'document'].includes(b.kind)) return fail('Pick a proposal or document.');
+  let who, phases = [];
+  if (b.kind === 'proposal') {
+    const p = await proposals().get(`${b.itemId}.json`, { type: 'json' });
+    if (!p) return fail('That proposal is gone.', 404);
+    who = { name: p.client?.name || '', email: (p.client?.email || '').toLowerCase(), company: (p.client?.company || '').trim() };
+    if (p.timeline?.length) phases = phasesFromProposal(p, p.inquiry?.start);
+  } else {
+    const d = await esign().get(`${b.itemId}/meta.json`, { type: 'json' });
+    if (!d) return fail('That document is gone.', 404);
+    who = { name: d.signer?.name || '', email: (d.signer?.email || '').toLowerCase(), company: '' };
+  }
+  const key = b.kind === 'proposal' ? 'proposalIds' : 'docIds';
+  for (const other of await allClients()) {
+    if (other.id !== c.id && (other[key] || []).includes(b.itemId)) { other[key] = other[key].filter((x) => x !== b.itemId); await saveClient(other); }
+  }
+  c[key] = [...new Set([...(c[key] || []), b.itemId])];
+  if (isEmail(who.email) && !c.members.some((m) => m.email === who.email)) c.members.push({ email: who.email, name: who.name });
+  if (!c.name.trim() || /^new client$/i.test(c.name.trim())) c.name = who.company || who.name || c.name;
+  await saveClient(c);
+  await reindex();
+  return json({ client: { ...c, files: fileView(c), documents: await documentsFor(c, appOrigin(req), true) }, phases });
+}
+
 export default async (req, context) => {
   const url = new URL(req.url);
   const route = url.pathname.replace(/^\/api\/portal\/?/, '');
@@ -414,6 +469,8 @@ export default async (req, context) => {
     if (req.method === 'POST' && route === 'admin/delete-files') return await adminDeleteFiles(req);
     if (req.method === 'POST' && route === 'admin/file-cookie') return adminFileCookie();
     if (req.method === 'POST' && route === 'admin/import-phases') return await adminImportPhases(req);
+    if (req.method === 'GET' && route === 'admin/importable') return await adminImportable();
+    if (req.method === 'POST' && route === 'admin/import') return await adminImport(req);
     return fail('Not found.', 404);
   } catch (e) {
     console.error(e);
