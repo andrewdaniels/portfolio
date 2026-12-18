@@ -37,6 +37,8 @@ const api = async (path, opts = {}) => {
   if (!res.ok) { const e = new Error(out.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
   return out;
 };
+// Links in emails carry ?project=<name> so the sign-in page can say which project it's for.
+const project = (q.get('project') || '').trim().slice(0, 80);
 const safeNext = (n) => (n && /^\/portal\/f\/[a-f0-9]{18}\//.test(n) ? n : '');
 
 /** Email sign-in: sends a one-time link. Same look as the dashboard sign-in. */
@@ -57,7 +59,8 @@ function signIn(note = '', isError = false) {
     } catch (err) { msg.replaceChildren(h('div', { class: 'msg err' }, err.message)); btn.disabled = false; btn.textContent = 'Email me a sign-in link'; }
   } },
     h('img', { class: 'login-mark', src: '/sign/icon-256.png', alt: '' }),
-    h('h1', {}, 'Your project portal'),
+    project ? h('p', { class: 'login-eyebrow' }, 'Project portal') : null,
+    h('h1', {}, project || 'Your project portal'),
     h('p', { class: 'muted' }, 'Enter your work email and we\u2019ll send you a link to sign in. No password needed.'),
     h('label', { class: 'sr-only', for: 'em' }, 'Email'), email, btn, msg,
     h('p', { class: 'login-foot' }, 'Andrew Daniels Design'));

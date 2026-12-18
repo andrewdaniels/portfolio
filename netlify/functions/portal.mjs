@@ -213,7 +213,7 @@ const firstNames = (members) => members.map((m) => (m.name || m.email.split('@')
 async function emailLink(origin, email, invite, client = null, note = '') {
   const token = newToken();
   await store().setJSON(`login/${sha256(token)}.json`, { email, exp: new Date(Date.now() + (invite ? 7 * 864e5 : 15 * 60_000)).toISOString() });
-  const url = `${origin}/portal/?login=${token}`;
+  const url = `${origin}/portal/?login=${token}${invite && client?.name ? `&project=${encodeURIComponent(client.name)}` : ''}`;
   let m;
   if (invite && client) {
     const me = client.members.find((x) => x.email === email);
@@ -247,7 +247,7 @@ async function adminNotify(req) {
   if (!c) return fail('Not found.', 404);
   const emails = (Array.isArray(b.emails) && b.emails.length ? b.emails : c.members.map((m) => m.email)).map((e) => String(e).toLowerCase()).filter(isEmail);
   if (!emails.length) return fail('Add someone to the team first.');
-  const origin = appOrigin(req), note = str(b.message, 1000), portalUrl = `${origin}/portal/`;
+  const origin = appOrigin(req), note = str(b.message, 1000), portalUrl = `${origin}/portal/?project=${encodeURIComponent(c.name)}`;
   const people = emails.map((e) => c.members.find((m) => m.email === e) || { email: e, name: '' });
   const tz = env('PORTAL_TIME_ZONE', 'America/Chicago');
   let build;

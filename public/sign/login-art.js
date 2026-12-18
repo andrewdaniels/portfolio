@@ -1,6 +1,6 @@
 // Shared by the dashboard sign-in and the client portal sign-in. Styles: .login-art in esign.css.
 // Faint skeleton of a proposal and a project timeline, drawn behind the sign-in card.
-export const LOGIN_ART = `<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+export const LOGIN_ART = `<svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
   <g class="la-sheet">
     <rect class="la-frame" x="120" y="110" width="380" height="540" rx="18"/>
     <rect class="la-fill" x="156" y="150" width="54" height="54" rx="12"/>
