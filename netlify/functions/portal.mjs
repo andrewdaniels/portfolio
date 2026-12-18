@@ -206,7 +206,7 @@ async function requestLink(req, context) {
 
 // Branded emails go out from Andrew's own domain; replies come back to him.
 const brandFrom = () => env('PORTAL_FROM_EMAIL', 'Andrew Daniels <hello@mail.andrewdaniels.design>');
-const replyTo = () => env('ESIGN_SENDER_EMAIL') || undefined;
+const replyTo = () => env('PORTAL_REPLY_TO', 'Andrew Daniels <hello@andrewdaniels.design>');
 const firstNames = (members) => members.map((m) => (m.name || m.email.split('@')[0]).trim().split(/\s+/)[0]);
 
 /** Emails a one-time sign-in link. `invite` sends the branded portal invite with the project's timeline. */
