@@ -257,7 +257,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     if (editable && (fileFilter === 'all' || fileFilter === 'links')) rows.push(addingLink === 'new' ? linkEditRow() : addCta('Add link', 5, () => { addingLink = 'new'; fileList(); }));
     const typeHead = h('button', { type: 'button', class: 'sort', onclick: () => { sortDir *= -1; fileList(); } }, 'Type', icon('chevronDown', 14));
     if (sortDir < 0) typeHead.classList.add('up');
-    fill(filesPane, bar, table([{ label: 'Name' }, { label: typeHead, cls: 'hide-m w-type' }, { label: 'Size', cls: 'num hide-m w-size' }, { label: 'Updated', cls: 'hide-m w-upd' }, { cls: 'acts w-acts' }], rows, { cls: 'files' }));
+    fill(filesPane, bar, ...(dropOpen && dropZone ? [dropZone] : []), table([{ label: 'Name' }, { label: typeHead, cls: 'hide-m w-type' }, { label: 'Size', cls: 'num hide-m w-size' }, { label: 'Updated', cls: 'hide-m w-upd' }, { cls: 'acts w-acts' }], rows, { cls: 'files' }));
     if (addingLink) filesPane.querySelector('.ir-input')?.focus();
     drawTabs();
   }
@@ -277,32 +277,68 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       },
     });
   }
+  // Upload opens a drop area under the Files tab bar. Drag files or a presentation folder from the desktop onto it,
+  // or use its two buttons. Dragging files over the pane opens it too.
+  let dropOpen = false, dropZone = null;
+  const upStatus = h('span', { class: 'small up-status', role: 'status' });
   if (editable) {
-    const status = h('span', { class: 'small up-status', role: 'status' });
-    const menuEl = h('div', { class: 'pop-menu', hidden: true });
     const pick = (dir) => {
-      menuEl.hidden = true;
       const inp = h('input', { type: 'file', multiple: true, ...(dir ? { webkitdirectory: '' } : {}) });
-      inp.onchange = () => upload([...inp.files], status);
+      inp.onchange = () => upload([...inp.files]);
       inp.click();
     };
-    add(menuEl, 
-      h('button', { type: 'button', onclick: () => pick(false) }, icon('file', 16), h('span', {}, 'Files')),
-      h('button', { type: 'button', onclick: () => pick(true) }, icon('monitor', 16), h('span', {}, 'Presentation folder'), h('small', {}, 'A folder with an index.html')));
-    const btn = pbtn('Upload', { style: 'neutral', lead: 'upload', onclick: (e) => { e.stopPropagation(); menuEl.hidden = !menuEl.hidden; } });
-    document.addEventListener('click', (e) => { if (!menuEl.contains(e.target)) menuEl.hidden = true; });
-    toolsFor.files = h('div', { class: 'pop-wrap' }, status, btn, menuEl);
+    const hint = h('p', { class: 'dz-title' });
+    const idle = () => { hint.textContent = 'Drag files or a presentation folder here'; };
+    idle();
+    dropZone = h('div', { class: 'dropzone' },
+      h('span', { class: 'dz-icon' }, icon('upload', 20)), hint,
+      h('p', { class: 'dz-sub' }, 'A presentation is a folder with an index.html. Only this client\u2019s team can open them.'),
+      h('div', { class: 'dz-btns' },
+        pbtn('Files', { style: 'secondary', size: 'sm', lead: 'file', onclick: () => pick(false) }),
+        pbtn('Presentation folder', { style: 'secondary', size: 'sm', lead: 'monitor', onclick: () => pick(true) })),
+      h('button', { type: 'button', class: 'icon-x dz-close', 'aria-label': 'Close upload area', onclick: () => { dropOpen = false; fileList(); } }, icon('x', 16)));
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    let depth = 0;
+    const leave = () => { depth = 0; dropZone.classList.remove('over'); idle(); };
+    dropZone.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; dropZone.classList.add('over');
+      const n = e.dataTransfer.items?.length || 0; hint.textContent = n > 1 ? `Drop ${n} items here` : 'Drop it here'; });
+    dropZone.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    dropZone.addEventListener('dragleave', () => { if (--depth <= 0) leave(); });
+    dropZone.addEventListener('drop', async (e) => { e.preventDefault(); leave(); upload(await droppedFiles(e.dataTransfer)); });
+    // Files dragged over the pane open the drop area; a drop that misses it does nothing instead of opening the file.
+    filesPane.addEventListener('dragenter', (e) => { if (hasFiles(e) && !dropOpen) { dropOpen = true; fileList(); } });
+    filesPane.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    filesPane.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    const btn = pbtn('Upload', { style: 'neutral', lead: 'upload', onclick: () => { dropOpen = !dropOpen; fileList(); } });
+    toolsFor.files = h('div', { class: 'pop-wrap' }, upStatus, btn);
   }
-  async function upload(files, status) {
-    files = files.filter((f) => !/(^|\/)\.|Thumbs\.db$/.test(f.webkitRelativePath || f.name));
+  // Walks dropped folders so their files keep their paths (deck/index.html, deck/img/a.png).
+  async function droppedFiles(dt) {
+    const entries = [...(dt.items || [])].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+    if (!entries.length) return [...(dt.files || [])].map((f) => ({ file: f, path: f.name }));
+    const out = [];
+    const fileOf = (en) => new Promise((res, rej) => en.file(res, rej));
+    const readAll = async (dir) => { const r = dir.createReader(), all = []; for (;;) { const b = await new Promise((res, rej) => r.readEntries(res, rej)); if (!b.length) return all; all.push(...b); } };
+    const walk = async (en) => {
+      if (en.isFile) out.push({ file: await fileOf(en), path: en.fullPath.replace(/^\//, '') });
+      else if (en.isDirectory) for (const c of await readAll(en)) await walk(c);
+    };
+    for (const en of entries) await walk(en);
+    return out;
+  }
+  async function upload(items) {
+    const status = upStatus;
+    items = items.map((f) => (f instanceof File ? { file: f, path: f.webkitRelativePath || f.name } : f))
+      .filter(({ path }) => !/(^|\/)\.|Thumbs\.db$/.test(path));
     let n = 0;
-    for (const f of files) {
-      status.textContent = `Uploading ${++n} of ${files.length}…`;
-      try { d.files = (await api.upload(f, f.webkitRelativePath || f.name)).files; }
+    for (const { file, path } of items) {
+      status.textContent = `Uploading ${++n} of ${items.length}\u2026`;
+      try { d.files = (await api.upload(file, path)).files; }
       catch (e) { status.textContent = e.message; return; }
     }
-    status.textContent = files.length ? 'Uploaded' : '';
+    status.textContent = items.length ? 'Uploaded' : '';
     setTimeout(() => { status.textContent = ''; }, 2500);
+    if (items.length) dropOpen = false;
     fileList();
   }
   async function removeFiles(path) {
@@ -418,7 +454,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     editable ? pbtn('Add phase', { style: 'neutral', lead: 'calendarPlus', onclick: startAddPhase }) : null,
     editable ? h('span', { class: 'sp-vsep', 'aria-hidden': 'true' }) : null,
     avatarsEl,
-    editable ? pbtn('Invite', { style: 'primary', size: '', onclick: () => inviteModal() }) : null);
+    editable ? pbtn('Invite', { style: 'primary', size: '', lead: 'userPlus', onclick: () => inviteModal() }) : null);
   const themeLabel = () => document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
   function moreSheet() {
     const items = [
