@@ -569,12 +569,14 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     return dlg;
   }
 
-  function phasePanel(p) {
-    if (!editable) {
-      return sheet(p.name, h('div', { class: 'sp-stack' },
+  function phasePanel(p, edit = false) {
+    if (!editable || (!edit && p.name !== 'New phase')) {
+      const foot = editable ? [h('span', { class: 'spacer' }), pbtn('Edit', { style: 'primary', lead: 'edit', onclick: () => { view.close(); phasePanel(p, true); } })] : null;
+      const view = sheet(p.name, h('div', { class: 'sp-stack' },
         h('div', { class: 'sp-meta' }, pill(STATUS[p.status] || 'Planned', tone[p.status]), h('span', {}, `${longDate(p.start)} – ${longDate(p.end)}`)),
         p.summary ? richView(p.summary) : h('p', { class: 'muted' }, 'Details about this phase will show up here.'),
-        p.links?.length ? h('div', {}, h('h3', {}, 'Deliverables and links'), h('ul', { class: 'sp-list' }, p.links.map((l) => h('li', {}, ext(l.url, l.label || l.url))))) : null));
+        p.links?.length ? h('div', {}, h('h3', {}, 'Deliverables and links'), h('ul', { class: 'sp-list' }, p.links.map((l) => h('li', {}, ext(l.url, l.label || l.url))))) : null), foot);
+      return view;
     }
     const name = h('input', { type: 'text', value: p.name, 'aria-label': 'Phase name', class: 'sp-title-input' });
     const start = datePicker(p.start, { placeholder: 'Start' }), end = datePicker(p.end, { placeholder: 'End' });
@@ -701,17 +703,48 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     };
   }
 
-  function eventPanel(e, isNew) {
-    if (!editable) {
+  // A meeting opens as a read-only view (for clients, and for Andrew too); Edit switches to the form.
+  function eventPanel(e, isNew, edit = false) {
+    if (!editable || (!isNew && !edit)) {
       const past = isPast(e), acts = d.actions.filter((a) => a.eventId === e.id);
-      return sheet(e.title, h('div', { class: 'sp-stack' },
-        h('div', { class: 'sp-meta' }, h('span', {}, longDate(e.date) + (e.time ? ` · ${to12(e.time)}` : ''))),
-        e.link && !past ? h('p', {}, ext(e.link, 'Join the meeting')) : null,
-        past && e.notes ? h('h3', {}, 'Summary') : null,
-        e.notes ? richView(e.notes) : h('p', { class: 'muted' }, past ? 'The summary will show up here soon.' : 'Notes will be added after the meeting.'),
-        acts.length ? h('div', {}, h('h3', {}, 'Action items from this meeting'), h('ul', { class: 'sp-list nt-acts' }, acts.map((a) =>
-          h('li', { class: a.done ? 'done' : '' }, icon(a.done ? 'check' : 'chevron', 16), h('div', { class: 'sp-main' }, h('span', {}, a.text),
-            h('span', { class: 'small' }, [a.owner === 'andrew' ? 'Andrew' : 'Your team', a.due ? `Due ${fmtDay(a.due)}` : '', a.done ? 'Done' : ''].filter(Boolean).join(' \u00b7 '))))))) : null));
+      const t = today(), inDays = dayCount(t, e.date) - 1;
+      const when = past ? (inDays === 0 ? 'Earlier today' : inDays === -1 ? 'Yesterday' : 'Past meeting')
+        : inDays === 0 ? 'Today' : inDays === 1 ? 'Tomorrow' : `In ${inDays} days`;
+      const kindLabel = e.kind === 'meeting' ? 'Meeting' : e.kind === 'milestone' ? 'Milestone' : 'Update';
+      // Top: the same date card as the main page, with a real Join button while the meeting is ahead.
+      const head = h('div', { class: 'ev-next ev-view-head' },
+        h('div', { class: 'ev-next-top' },
+          h('div', { class: 'ev-date' }, h('span', {}, fmtDay(e.date, { month: 'short' })), h('strong', {}, fmtDay(e.date, { day: 'numeric' }))),
+          h('div', { class: 'sp-main' },
+            h('span', { class: 'ev-tag' }, when),
+            h('strong', {}, longDate(e.date)),
+            h('span', { class: 'small' }, [e.time && to12(e.time), e.link && /meet\.google/.test(e.link) ? 'Google Meet' : e.link ? 'Video call' : kindLabel].filter(Boolean).join(' \u00b7 ')))),
+        e.link && !past ? pbtn('Join meeting', { style: 'primary', size: '', href: e.link, cls: 'ev-join' }) : null);
+      head.querySelector('.ev-join')?.setAttribute('target', '_blank');
+      // Action items from this meeting, with a box to tick off (clients tick their own).
+      const actsList = h('ul', { class: 'ev-acts' });
+      const drawActs = () => fill(actsList, acts.map((a) => {
+        const canTick = editable || a.owner === 'client';
+        const box = h('input', { type: 'checkbox', checked: a.done, disabled: !canTick, 'aria-label': `Done: ${a.text}` });
+        box.onchange = async () => {
+          a.done = box.checked; a.doneAt = a.done ? new Date().toISOString() : '';
+          if (editable) changed();
+          else try { await onToggleAction(a); } catch (err) { a.done = !a.done; alert(err.message); }
+          drawActs(); actionList();
+        };
+        return h('li', { class: a.done ? 'done' : '' }, h('label', { class: 'ev-act' }, box,
+          h('span', { class: 'sp-main' }, h('span', { class: 'ev-act-text' }, a.text),
+            h('span', { class: 'small' }, [a.owner === 'andrew' ? (editable ? 'You' : 'Andrew') : (editable ? 'Client' : 'Your team'), a.due ? `Due ${fmtDay(a.due)}` : ''].filter(Boolean).join(' \u00b7 ')))));
+      }));
+      drawActs();
+      const foot = editable ? [h('span', { class: 'spacer' }),
+        pbtn(past && !e.notes ? 'Add summary' : 'Edit', { style: 'primary', lead: past && !e.notes ? 'plus' : 'edit', onclick: () => { view.close(); eventPanel(e, false, true); } })] : null;
+      const view = sheet(e.title, h('div', { class: 'sp-stack' },
+        head,
+        h('div', {}, h('h3', {}, past ? 'Summary' : 'Notes'),
+          e.notes ? richView(e.notes) : h('p', { class: 'muted' }, past ? 'The summary will show up here soon.' : 'Notes will be added after the meeting.')),
+        acts.length ? h('div', {}, h('h3', {}, 'Action items'), actsList) : null), foot);
+      return view;
     }
     const titleIn = h('input', { type: 'text', value: e.title, placeholder: 'Kickoff call, design review…', class: 'sp-title-input', 'aria-label': 'Title' });
     const date = datePicker(e.date, { placeholder: 'Date' }), time = timePicker(e.time, { placeholder: 'Time' });
