@@ -151,19 +151,20 @@ export async function sendEmail({ to, subject, html, text, attachments, replyTo,
     return { id: 'dev' };
   }
   if (!key) throw new Error('RESEND_API_KEY is not set.');
-  const res = await fetch('https://api.resend.com/emails', {
+  const fallback = env('ESIGN_FROM_EMAIL', 'Andrew Daniels Design <sign@mail.uncomn.co>');
+  const send = (sender) => fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: from || env('ESIGN_FROM_EMAIL', 'Andrew Daniels Design <sign@mail.uncomn.co>'),
-      to: Array.isArray(to) ? to : [to],
-      reply_to: replyTo,
-      subject,
-      html,
-      text,
-      attachments,
-    }),
+    body: JSON.stringify({ from: sender, to: Array.isArray(to) ? to : [to], reply_to: replyTo, subject, html, text, attachments }),
   });
+  let res = await send(from || fallback);
+  // A key limited to one domain refuses the branded address: send from the e-sign address instead.
+  if (res.status === 403 && from && from !== fallback) {
+    console.error(`Email from ${from} refused (${await res.text()}); sending from ${fallback}.`);
+    const name = (from.match(/^\s*([^<]+?)\s*</) || [])[1];
+    const addr = (fallback.match(/<([^>]+)>/) || [, fallback])[1];
+    res = await send(name ? `${name} <${addr}>` : fallback);
+  }
   if (!res.ok) throw new Error(`Email failed (${res.status}): ${await res.text()}`);
   return res.json();
 }
