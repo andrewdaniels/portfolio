@@ -244,6 +244,9 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, f.url ? ext(f.url, 'Open') : null,
         editable && f.ic === 'monitor' && api?.upload ? h('button', { type: 'button', class: 'link-btn hide-m', title: 'Make the image that shows when you share this link',
           onclick: () => coverFor([f.path]) }, f.cover ? 'Refresh preview' : 'Add preview') : null,
+        editable && f.ic === 'monitor' && api?.notify ? h('button', { type: 'button', class: 'icon-x', title: 'Email it to the team', 'aria-label': `Email ${f.name} to the team`,
+          onclick: () => emailTeam({ kind: 'presentation', path: f.path, title: f.name.replace(/^./, (x) => x.toUpperCase()), eyebrow: 'Email the presentation',
+            hint: 'They get the deck with its share image, a link to the portal and the open action items.' }) }, icon('mail', 16)) : null,
         editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${f.name}`, onclick: () => removeFiles(f.path) }, icon('x', 16)) : null))) }));
     const all = [...docs, ...links, ...files];
     const n = { all: all.length, documents: docs.length, links: links.length, files: files.length };
@@ -460,6 +463,31 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     chips.input.focus();
   }
 
+  // Branded email to the team about a meeting or a presentation (Andrew sends these by hand).
+  function emailTeam({ kind, eventId, path, title, eyebrow, hint }) {
+    let btn;
+    const label = (n) => n > 1 ? `Email ${n} people` : 'Send email';
+    const chips = emailChips({
+      initial: d.members.map((m) => m.email),
+      labelFor: (e) => d.members.find((m) => m.email === e)?.name || null,
+      onChange: (emails) => { if (btn) { btn.querySelector('span').textContent = label(emails.length); btn.disabled = !emails.length; } },
+    });
+    const note = h('textarea', { class: 'sd-note', rows: 2, placeholder: 'Add a note to the email (optional)', 'aria-label': 'Note' });
+    chips.input.id = 'spEmailTo';
+    const dlg = sdDialog({
+      eyebrow, title, err: chips.err,
+      body: h('div', {}, h('label', { class: 'sd-label', for: 'spEmailTo' }, 'To'), chips.el, h('p', { class: 'sd-hint' }, hint), note),
+      primary: { label: 'Send email', icon: 'send', busy: 'Sending…', run: async () => {
+        if (!chips.flush()) return false;
+        if (!chips.emails.length) { chips.err.textContent = 'Add at least one email address.'; chips.input.focus(); return false; }
+        await api.notify({ kind, eventId, path, emails: [...chips.emails], message: note.value.trim() });
+      } },
+    });
+    btn = dlg.primary;
+    btn.querySelector('span').textContent = label(chips.emails.length);
+    btn.disabled = !chips.emails.length;
+  }
+
   // ---------- header: meta line, actions, avatars, More sheet ----------
   const avatarsEl = h('button', { type: 'button', class: 'av-stack', title: 'Team', onclick: () => { if (MOBILE.matches) show('team'); else teamSection?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
   function avatars() {
@@ -581,14 +609,20 @@ export function projectSpace({ data, editable = false, title = null, status = nu
     const kind = h('select', {}, [['meeting', 'Meeting'], ['update', 'Update'], ['milestone', 'Milestone']].map(([k, v]) => h('option', { value: k, selected: e.kind === k }, v)));
     const link = h('input', { type: 'url', value: e.link, placeholder: 'Google Meet or other video link' });
     const notes = richText({ html: e.notes, placeholder: 'What we discussed, decisions, what\u2019s next…', onInput: (v) => { e.notes = v; } });
-    let removed = false;
+    let removed = false, emailAfterClose = false;
     const dlg = sheet(isNew ? 'New meeting or update' : 'Meeting or update', h('div', { class: 'sp-stack' },
       titleIn,
       h('div', { class: 'sp-row3' }, h('div', { class: 'f' }, 'Date', date.el), h('div', { class: 'f' }, 'Time', time.el), h('label', { class: 'f' }, 'Type', kind)),
       h('label', { class: 'f' }, 'Video link', link),
       h('div', {}, h('h3', {}, 'Notes'), notes)),
       [isNew ? null : h('button', { type: 'button', class: 'link-btn danger', onclick: () => { removed = true; d.events = d.events.filter((x) => x !== e); dlg.close(); } }, 'Delete'),
-       h('span', { class: 'spacer' }), pbtn(isNew ? 'Add' : 'Done', { style: 'primary', onclick: () => dlg.close() })]);
+       h('span', { class: 'spacer' }),
+       api?.notify ? pbtn('Email the team', { style: 'neutral', lead: 'mail', onclick: () => {
+         if (!titleIn.value.trim()) { titleIn.focus(); return; }
+         if (!time.value) { alert('Add a time first so the calendar invite is right.'); return; }
+         emailAfterClose = true; dlg.close();
+       } }) : null,
+       pbtn(isNew ? 'Add' : 'Done', { style: 'primary', onclick: () => dlg.close() })]);
     dlg.addEventListener('close', () => {
       if (!removed) {
         Object.assign(e, { title: titleIn.value.trim(), date: date.value || e.date, time: time.value, kind: kind.value, link: link.value.trim() });
@@ -596,6 +630,8 @@ export function projectSpace({ data, editable = false, title = null, status = nu
         if (isNew && e.title) d.events.push(e);
       }
       eventList(); drawMeta(); changed();
+      if (emailAfterClose && !removed && e.title) emailTeam({ kind: 'meeting', eventId: e.id, title: e.title, eyebrow: 'Email the meeting',
+        hint: 'They get the time, a Join button and links to add it to Google, Outlook or Apple Calendar.' });
     });
   }
 
