@@ -363,6 +363,12 @@ dialog.sd.sd-pop, dialog.sd.sd-pop .sd-body { overflow: visible; }
   .sp-side { display: none; }
   .sp-work-head { padding: 0 0 12px; border: 0; min-height: 0; margin: 0 calc(-1 * var(--wrap-pad, 16px)); padding-left: var(--wrap-pad, 16px); padding-right: var(--wrap-pad, 16px); }
   .sp-work-tools:empty { display: none; }
+  /* Phones: the segmented control becomes edge-to-edge underline tabs that scroll. */
+  .sp-work-head { border-bottom: 1px solid var(--line); padding: 0; margin-bottom: 16px; }
+  .sp-work-head .seg-scroll { padding: 0 var(--wrap-pad, 16px); }
+  .sp-work-head .seg { display: flex; gap: 20px; padding: 0; border-radius: 0; background: none; width: max-content; min-width: 100%; }
+  .sp-work-head .seg button { flex: none; padding: 12px 2px; border-radius: 0; background: none !important; box-shadow: inset 0 -2px 0 transparent !important; color: var(--soft); font-weight: 600; white-space: nowrap; }
+  .sp-work-head .seg button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink) !important; }
   .sp-pane { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .sp-pane-pad { padding: 0; }
   .sp-table thead { display: none; }

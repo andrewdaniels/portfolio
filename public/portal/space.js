@@ -56,7 +56,7 @@ export function projectSpace({ data, editable = false, title = null, status = nu
   const toolsFor = {};
   const counts = () => ({
     phases: d.phases.length, actions: d.actions.filter((a) => !a.done).length,
-    files: d.documents.length + d.links.length + fileRows().length, events: d.events.length, team: d.members.length,
+    files: d.documents.length + d.links.length + new Set(d.phases.flatMap((p) => (p.links || []).map((l) => l.url)).filter((u) => u && !d.links.some((l) => l.url === u))).size + fileRows().length, events: d.events.length, team: d.members.length,
   });
   function drawTabs() {
     const n = counts();
@@ -235,6 +235,17 @@ export function projectSpace({ data, editable = false, title = null, status = nu
       h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, ext(l.url, 'Open'),
         editable ? h('button', { type: 'button', class: 'link-btn', onclick: () => { addingLink = l; fileList(); } }, 'Edit') : null,
         editable ? h('button', { type: 'button', class: 'icon-x', 'aria-label': `Remove ${l.label || l.url}`, onclick: () => { d.links = d.links.filter((x) => x !== l); changed(); fileList(); } }, icon('x', 16)) : null))) }));
+    // Links added to a phase show here too, so they don't need adding twice. Edit them in their phase.
+    const seen = new Set(d.links.map((l) => l.url));
+    const phaseLinks = d.phases.flatMap((p) => (p.links || []).map((l) => ({ ...l, phase: p.name }))).filter((l) => l.url && !seen.has(l.url) && seen.add(l.url))
+      .map((l) => ({ group: 'links', sortKey: '2', el: h('tr', {},
+        h('td', { class: 'strong' }, h('span', { class: 'name-cell' }, icon('link', 18), ext(l.url, l.label || host(l.url) || l.url, 'cell-main'), h('span', { class: 'faint hide-m' }, host(l.url))),
+          h('span', { class: 'cell-sub' }, `${l.phase} \u00b7 ${host(l.url)}`)),
+        h('td', { class: 'hide-m' }, `Phase \u00b7 ${l.phase}`),
+        h('td', { class: 'num hide-m' }, '\u2014'),
+        h('td', { class: 'hide-m' }, ''),
+        h('td', { class: 'acts' }, h('span', { class: 'sp-acts' }, ext(l.url, 'Open')))) }));
+    links.push(...phaseLinks);
     const files = fileRows().map((f) => ({ group: 'files', sortKey: `3${f.type}`, el: h('tr', {},
       h('td', { class: 'strong' }, h('span', { class: 'name-cell' }, icon(f.ic, 18), f.url ? ext(f.url, f.name, 'cell-main') : h('span', { class: 'cell-main' }, f.name)),
         h('span', { class: 'cell-sub' }, `${f.type} · ${f.size}`)),
